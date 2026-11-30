@@ -28,12 +28,19 @@ describe("getVisibleTabs — existing preparation eligibility (non-regression)",
     expect(idsOf(getVisibleTabs("CALL"))).toContain("preparation");
   });
 
-  it("drops 'preparation' for non-eligible types (e.g. EMAIL)", () => {
-    expect(idsOf(getVisibleTabs("EMAIL"))).not.toContain("preparation");
+  // U2 (sprint 2 Game Plan): EMAIL / LINKEDIN are eligible (the AI email
+  // generation) — the non-eligible example is now TASK.
+  it("drops 'preparation' for non-eligible types (e.g. TASK)", () => {
+    expect(idsOf(getVisibleTabs("TASK"))).not.toContain("preparation");
+  });
+
+  it("keeps 'preparation' for EMAIL / LINKEDIN (U2)", () => {
+    expect(idsOf(getVisibleTabs("EMAIL"))).toContain("preparation");
+    expect(idsOf(getVisibleTabs("LINKEDIN"))).toContain("preparation");
   });
 
   it("always exposes the unconditional tabs", () => {
-    const ids = idsOf(getVisibleTabs("EMAIL"));
+    const ids = idsOf(getVisibleTabs("TASK"));
     expect(ids).toEqual(expect.arrayContaining(["overview", "notes", "signals"]));
   });
 

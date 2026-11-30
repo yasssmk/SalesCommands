@@ -1,8 +1,12 @@
 "use client";
 
+import { GAME_PLAN_ELIGIBLE_TYPES } from "api/aiPipelines/prepCall";
+
 // ==============================|| ELIGIBILITY ||============================== //
 
-const PREP_ELIGIBLE_TYPES = new Set(['CALL', 'MEETING', 'DEMO']);
+// THE eligible types of the Game Plan section (U2: the one constant —
+// api/aiPipelines/prepCall.js — EMAIL / LINKEDIN included).
+const PREP_ELIGIBLE_TYPES = new Set(GAME_PLAN_ELIGIBLE_TYPES);
 
 // ==============================|| TAB CONFIGURATION ||============================== //
 

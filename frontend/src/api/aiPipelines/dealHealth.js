@@ -85,6 +85,8 @@ export const DEAL_HEALTH_FRESHNESS_REASONS = {
   NO_ANALYSIS_YET: "NO_ANALYSIS_YET",
   NEW_SOURCES: "NEW_SOURCES",
   STEP_CHANGED: "STEP_CHANGED",
+  // Sprint 2 Game Plan, S7 / U2 — a stakeholder added, removed or changed.
+  STAKEHOLDERS_CHANGED: "STAKEHOLDERS_CHANGED",
 };
 
 /**

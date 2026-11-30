@@ -4,6 +4,7 @@
 import PropTypes from 'prop-types';
 
 // MUI
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -14,11 +15,18 @@ import Typography from '@mui/material/Typography';
 import { BulbOutlined } from '@ant-design/icons';
 
 // Project imports
-import { GAME_PLAN_STATE_ICON_COLOR } from 'api/aiPipelines/prepCall';
+import { GAME_PLAN_LABELS, GAME_PLAN_STATE_ICON_COLOR } from 'api/aiPipelines/prepCall';
 
-// ==============================|| PREP CALL — EMPTY STATE ||============================== //
+// ==============================|| GAME PLAN — EMPTY STATE ||============================== //
+//
+// Sprint 2 Game Plan, U2 — no Game Plan yet. The generate button only when
+// the activity allows it (canGenerate); otherwise the reason as an INFO (the
+// theme's info Alert — a business rule, never red). Red is for a technical
+// error of the generation only (`error`).
 
-export default function PrepCallEmptyState({ onGenerate, isGenerating, error }) {
+export default function PrepCallEmptyState({
+  title, isMessage = false, onGenerate, isGenerating, canGenerate = true, blockedMessage, error,
+}) {
   return (
     <Box
       display="flex"
@@ -31,32 +39,45 @@ export default function PrepCallEmptyState({ onGenerate, isGenerating, error }) 
           <BulbOutlined style={{ fontSize: 48 }} />
         </Box>
         <Typography variant="h5" color="text.secondary">
-          Prepare this call
+          {title}
         </Typography>
         <Typography variant="body2" color="text.secondary" maxWidth={400}>
-          Generate a tactical brief using validated signals, deal health
-          insights, and your decision cycle context.
+          {isMessage ? GAME_PLAN_LABELS.MESSAGE_EMPTY_BODY : GAME_PLAN_LABELS.PLAN_EMPTY_BODY}
         </Typography>
         {error && (
           <Typography variant="body2" color="error">
             {error}
           </Typography>
         )}
-        <Button
-          variant="contained"
-          onClick={onGenerate}
-          disabled={isGenerating}
-          startIcon={isGenerating ? <CircularProgress size={16} color="inherit" /> : null}
-        >
-          {isGenerating ? 'Generating…' : 'Generate brief'}
-        </Button>
+        {canGenerate ? (
+          <Button
+            variant="contained"
+            onClick={onGenerate}
+            disabled={isGenerating}
+            startIcon={isGenerating ? <CircularProgress size={16} color="inherit" /> : null}
+          >
+            {isGenerating ? GAME_PLAN_LABELS.GENERATING : GAME_PLAN_LABELS.GENERATE}
+          </Button>
+        ) : (
+          <Alert severity="info" sx={{ maxWidth: 480, textAlign: 'left' }}>
+            {blockedMessage}
+          </Alert>
+        )}
       </Stack>
     </Box>
   );
 }
 
 PrepCallEmptyState.propTypes = {
+  /** « Game Plan » or « AI Email generation by Game Plan ». */
+  title: PropTypes.string.isRequired,
+  isMessage: PropTypes.bool,
   onGenerate: PropTypes.func.isRequired,
   isGenerating: PropTypes.bool.isRequired,
+  /** The activity allows a generation (else blockedMessage is shown). */
+  canGenerate: PropTypes.bool,
+  /** Why not — an INFO text. */
+  blockedMessage: PropTypes.string,
+  /** A technical error of the generation (red). */
   error: PropTypes.string,
 };

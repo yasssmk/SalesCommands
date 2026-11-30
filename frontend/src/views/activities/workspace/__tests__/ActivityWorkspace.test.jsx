@@ -205,6 +205,11 @@ function setActivityType(activity_type, over = {}) {
   setupActivity({ activity: { ...mockActivity, activity_type, ...over } });
 }
 
+// Sprint 2 Game Plan, U2 — the band's title per activity type
+// (api/aiPipelines/prepCall.js GAME_PLAN_LABELS; was « Preparation »).
+const GAME_PLAN = "Game Plan";
+const AI_EMAIL = "AI Email generation by Game Plan";
+
 // 5.12 B — the Next steps band is rendered only when it has something to show:
 // a DC activity (or a campaign conversion). The band tests use a DC activity.
 const IN_DC = { decision_cycle: "dc-1" };
@@ -227,7 +232,7 @@ function bandTitlesInOrder() {
     .getAllByRole("button")
     // The strip title (5.12e: the Next steps header also holds its pill).
     .map((b) => (b.querySelector("p") ?? b).textContent.trim())
-    .filter((t) => ["Preparation", "Source", "Signals", "Next steps"].includes(t));
+    .filter((t) => [GAME_PLAN, AI_EMAIL, "Source", "Signals", "Next steps"].includes(t));
 }
 
 // ==============================|| TESTS ||============================== //
@@ -266,38 +271,49 @@ describe("ActivityWorkspacePage — tab-less stacked body", () => {
     setActivityType("CALL", IN_DC);
     renderPage();
     expect(bandTitlesInOrder()).toEqual([
-      "Preparation",
+      GAME_PLAN,
       "Source",
       "Signals",
       "Next steps",
     ]);
   });
 
-  it("omits the Preparation band when type is not CALL/MEETING/DEMO (EMAIL)", () => {
+  it("U2: opens the band on an EMAIL / a LINKEDIN — « AI Email generation by Game Plan »", () => {
     setupRouter();
     setActivityType("EMAIL", IN_DC);
+    const { unmount } = renderPage();
+    expect(bandTitlesInOrder()).toEqual([AI_EMAIL, "Source", "Signals", "Next steps"]);
+    unmount();
+
+    setActivityType("LINKEDIN", IN_DC);
+    renderPage();
+    expect(bandTitlesInOrder()).toEqual([AI_EMAIL, "Source", "Signals", "Next steps"]);
+  });
+
+  it("U2: omits the band for a type without Game Plan (TASK)", () => {
+    setupRouter();
+    setActivityType("TASK", IN_DC);
     renderPage();
     expect(bandTitlesInOrder()).toEqual(["Source", "Signals", "Next steps"]);
-    expect(screen.queryByText("Preparation")).not.toBeInTheDocument();
   });
 
   it("5.12 B: a free activity (no DC, no conversion) — no Next steps band", () => {
     setupRouter();
     setActivityType("CALL");
     renderPage();
-    expect(bandTitlesInOrder()).toEqual(["Preparation", "Source", "Signals"]);
+    expect(bandTitlesInOrder()).toEqual([GAME_PLAN, "Source", "Signals"]);
   });
 
   it("keeps the Preparation band for MEETING and DEMO", () => {
     setupRouter();
     setActivityType("MEETING");
     const { unmount } = renderPage();
-    expect(screen.getByText("Preparation")).toBeInTheDocument();
+    expect(screen.getByText(GAME_PLAN)).toBeInTheDocument();
     unmount();
 
     setActivityType("DEMO");
     renderPage();
-    expect(screen.getByText("Preparation")).toBeInTheDocument();
+    expect(screen.getByText(GAME_PLAN)).toBeInTheDocument();
   });
 
   // « Source / Notes » 2.4 — the Source band keeps its body MOUNTED while

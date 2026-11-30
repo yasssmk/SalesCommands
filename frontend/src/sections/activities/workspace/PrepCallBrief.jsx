@@ -4,6 +4,7 @@
 import PropTypes from 'prop-types';
 
 // MUI
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
@@ -14,6 +15,9 @@ import Typography from '@mui/material/Typography';
 
 // Icons
 import { SyncOutlined } from '@ant-design/icons';
+
+// Project imports
+import { GAME_PLAN_LABELS } from 'api/aiPipelines/prepCall';
 
 // ==============================|| BRIEF MODE CHIP COLORS ||============================== //
 
@@ -26,7 +30,10 @@ const MODE_COLORS = {
 
 // ==============================|| PREP CALL — BRIEF DISPLAY ||============================== //
 
-export default function PrepCallBrief({ snapshot, onRegenerate, isRegenerating }) {
+export default function PrepCallBrief({
+  snapshot, title = GAME_PLAN_LABELS.PLAN_TITLE, onRegenerate, isRegenerating,
+  canRegenerate = true, blockedMessage,
+}) {
   const brief = snapshot?.brief;
   if (!brief) return null;
 
@@ -43,27 +50,36 @@ export default function PrepCallBrief({ snapshot, onRegenerate, isRegenerating }
         sx={{ mb: 2 }}
       >
         <Stack direction="row" spacing={1} alignItems="center">
-          <Typography variant="h5">Tactical Brief</Typography>
+          <Typography variant="h5">{title}</Typography>
           <Chip
             label={briefMode}
             color={MODE_COLORS[briefMode] || 'default'}
             size="small"
           />
         </Stack>
-        <Button
-          variant="outlined"
-          size="small"
-          onClick={onRegenerate}
-          disabled={isRegenerating}
-          startIcon={
-            isRegenerating
-              ? <CircularProgress size={14} color="inherit" />
-              : <SyncOutlined />
-          }
-        >
-          {isRegenerating ? 'Regenerating…' : 'Regenerate'}
-        </Button>
+        {canRegenerate && (
+          <Button
+            variant="outlined"
+            size="small"
+            onClick={onRegenerate}
+            disabled={isRegenerating}
+            startIcon={
+              isRegenerating
+                ? <CircularProgress size={14} color="inherit" />
+                : <SyncOutlined />
+            }
+          >
+            {isRegenerating ? GAME_PLAN_LABELS.REGENERATING : GAME_PLAN_LABELS.REGENERATE}
+          </Button>
+        )}
       </Stack>
+
+      {/* U2 — read only (over, a business rule, no right): the reason as an INFO */}
+      {!canRegenerate && blockedMessage && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          {blockedMessage}
+        </Alert>
+      )}
 
       <Divider sx={{ mb: 2 }} />
 
@@ -186,6 +202,11 @@ export default function PrepCallBrief({ snapshot, onRegenerate, isRegenerating }
 }
 
 PrepCallBrief.propTypes = {
+  /** « Game Plan » or « AI Email generation by Game Plan » (U2). */
+  title: PropTypes.string,
+  /** The activity allows a new generation (else blockedMessage, an INFO). */
+  canRegenerate: PropTypes.bool,
+  blockedMessage: PropTypes.string,
   snapshot: PropTypes.shape({
     brief_mode: PropTypes.string,
     brief: PropTypes.shape({
