@@ -13,6 +13,9 @@ import Typography from '@mui/material/Typography';
 // Icons
 import { BulbOutlined } from '@ant-design/icons';
 
+// Project imports
+import { GAME_PLAN_STATE_ICON_COLOR } from 'api/aiPipelines/prepCall';
+
 // ==============================|| PREP CALL — EMPTY STATE ||============================== //
 
 export default function PrepCallEmptyState({ onGenerate, isGenerating, error }) {
@@ -24,7 +27,9 @@ export default function PrepCallEmptyState({ onGenerate, isGenerating, error }) 
       minHeight="300px"
     >
       <Stack spacing={2} alignItems="center" textAlign="center">
-        <BulbOutlined style={{ fontSize: 48, color: '#8c8c8c' }} />
+        <Box sx={{ display: 'flex', color: GAME_PLAN_STATE_ICON_COLOR }}>
+          <BulbOutlined style={{ fontSize: 48 }} />
+        </Box>
         <Typography variant="h5" color="text.secondary">
           Prepare this call
         </Typography>

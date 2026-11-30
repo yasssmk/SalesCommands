@@ -23,6 +23,13 @@ import { api } from "utils/axiosClient";
 import { tenantKey, revalidateMultiple } from "api/_swr";
 import { isValidUUID } from "utils/validators";
 
+// ==============================|| GAME PLAN — UI CONSTANTS ||============================== //
+
+// Sprint 2 Game Plan, U1 — the colour ROLE of the Game Plan's muted state icons
+// (empty state, not available): a theme role read by sx, never a hard-coded
+// colour (the pattern of utils/activityTypes.js ACTIVITY_TYPE_ICON_COLOR).
+export const GAME_PLAN_STATE_ICON_COLOR = "text.secondary";
+
 // ==============================|| ENDPOINTS ||============================== //
 
 const endpoints = {

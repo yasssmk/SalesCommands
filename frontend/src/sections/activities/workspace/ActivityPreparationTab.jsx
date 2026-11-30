@@ -14,7 +14,11 @@ import Typography from '@mui/material/Typography';
 import { StopOutlined } from '@ant-design/icons';
 
 // Project imports
-import { runPrepCall, useGetPrepCallSnapshot } from 'api/aiPipelines/prepCall';
+import {
+  GAME_PLAN_STATE_ICON_COLOR,
+  runPrepCall,
+  useGetPrepCallSnapshot,
+} from 'api/aiPipelines/prepCall';
 import {
   displaySuccessSnackbar,
   displayErrorSnackbar,
@@ -71,7 +75,9 @@ export default function ActivityPreparationTab({ activity }) {
         minHeight="300px"
       >
         <Stack spacing={2} alignItems="center" textAlign="center">
-          <StopOutlined style={{ fontSize: 48, color: '#8c8c8c' }} />
+          <Box sx={{ display: 'flex', color: GAME_PLAN_STATE_ICON_COLOR }}>
+            <StopOutlined style={{ fontSize: 48 }} />
+          </Box>
           <Typography variant="h5" color="text.secondary">
             Not available
           </Typography>
