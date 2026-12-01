@@ -6,8 +6,11 @@
 //
 // Before: <StopOutlined style={{ color: '#8c8c8c' }} /> (ActivityPreparationTab
 // .jsx:74) and <BulbOutlined style={{ color: '#8c8c8c' }} /> (PrepCallEmptyState
-// .jsx:27). Now: GAME_PLAN_STATE_ICON_COLOR ('text.secondary'), the role of the
-// texts beside them.
+// .jsx:27). U1: GAME_PLAN_STATE_ICON_COLOR ('text.secondary') on a wrapper.
+// U3: both states are the shared EmptyState (components/display/
+// EmptyState.jsx:19), the same rendering — its icon in the theme's muted
+// token (aphoriQ.text.muted), at the 48 px of U1 (theme.iconSizes.display),
+// the title in h5.
 //
 // Real path: the components rendered (Testing Library), in the project theme.
 
@@ -36,19 +39,26 @@ afterEach(cleanup);
 const HARD_CODED_GREY = /8c8c8c|rgb\(140, 140, 140\)/i;
 
 // The icon as rendered (ant-design: <span role="img" aria-label="bulb">): no
-// hard-coded colour on it; its colour comes from the theme role set on its
-// wrapper (the ActivityMiniCard pattern, sx={{ color: ROLE }}).
-function expectThemeRole(name) {
+// hard-coded colour on it; its colour is the theme's muted token, its size
+// the 48 px of U1 — inside the shared EmptyState, title in h5.
+function expectThemeRole(name, title) {
   const icon = screen.getByRole("img", { name });
   expect(icon.outerHTML).not.toMatch(HARD_CODED_GREY);
-  expect(icon.parentElement).toHaveStyle({ color: testTheme.palette.text.secondary });
+  expect(icon).toHaveStyle({ color: testTheme.aphoriQ.text.muted, fontSize: "48px" });
+  const state = screen.getByTestId("empty-state");
+  expect(state).toContainElement(icon);
+  expect(screen.getByText(title).tagName).toBe("H5");
 }
 
 describe("U1 — the Game Plan state icons take a theme token", () => {
   it("the empty state's icon", () => {
-    render(<AphoriqTheme><PrepCallEmptyState onGenerate={() => {}} isGenerating={false} /></AphoriqTheme>);
+    render(
+      <AphoriqTheme>
+        <PrepCallEmptyState title="Game Plan" onGenerate={() => {}} isGenerating={false} />
+      </AphoriqTheme>,
+    );
 
-    expectThemeRole("bulb");
+    expectThemeRole("bulb", "Game Plan");
   });
 
   it("the « not available » state's icon", () => {
@@ -58,6 +68,6 @@ describe("U1 — the Game Plan state icons take a theme token", () => {
       </AphoriqTheme>,
     );
 
-    expectThemeRole("stop");
+    expectThemeRole("stop", "Not available");
   });
 });

@@ -7,17 +7,17 @@ import { useState, useCallback } from 'react';
 // MUI
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
-import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 
 // Icons
 import { StopOutlined } from '@ant-design/icons';
 
 // Project imports
+import EmptyState from 'components/display/EmptyState';
 import {
   GAME_PLAN_ELIGIBLE_TYPES,
   GAME_PLAN_LABELS,
-  GAME_PLAN_STATE_ICON_COLOR,
+  GAME_PLAN_STATE_ICON,
   gamePlanBlockedMessage,
   gamePlanInfoMessage,
   gamePlanTitle,
@@ -43,7 +43,8 @@ import PrepCallBrief from 'sections/activities/workspace/PrepCallBrief';
 // over (isLocked); the generate button follows can_run_game_plan and the
 // business rule the server reports (game_plan_blocked_reason) — the reason is
 // an INFO, never red. An INFO answer of the run is an info snackbar; red is
-// for a technical error only. The v2 content's rendering comes with U3.
+// for a technical error only. U3: a v2 PLAN is rendered by GamePlanView
+// (through PrepCallBrief).
 
 export default function ActivityPreparationTab({ activity, isLocked = false }) {
   const activityId = activity?.id;
@@ -80,27 +81,17 @@ export default function ActivityPreparationTab({ activity, isLocked = false }) {
     }
   }, [activityId, isMessage, mutateSnapshot]);
 
-  // A type without Game Plan
+  // A type without Game Plan — the shared EmptyState (U3, U1's rendering)
   if (!GAME_PLAN_ELIGIBLE_TYPES.includes(activityType)) {
     return (
-      <Box
-        display="flex"
-        justifyContent="center"
-        alignItems="center"
-        minHeight="300px"
-      >
-        <Stack spacing={2} alignItems="center" textAlign="center">
-          <Box sx={{ display: 'flex', color: GAME_PLAN_STATE_ICON_COLOR }}>
-            <StopOutlined style={{ fontSize: 48 }} />
-          </Box>
-          <Typography variant="h5" color="text.secondary">
-            {GAME_PLAN_LABELS.NOT_AVAILABLE_TITLE}
-          </Typography>
-          <Typography variant="body2" color="text.secondary" maxWidth={400}>
-            {GAME_PLAN_LABELS.NOT_AVAILABLE_BODY}
-          </Typography>
-        </Stack>
-      </Box>
+      <EmptyState
+        icon={StopOutlined}
+        iconSize={GAME_PLAN_STATE_ICON.SIZE}
+        title={GAME_PLAN_LABELS.NOT_AVAILABLE_TITLE}
+        titleVariant={GAME_PLAN_STATE_ICON.TITLE_VARIANT}
+        description={GAME_PLAN_LABELS.NOT_AVAILABLE_BODY}
+        maxWidth={GAME_PLAN_STATE_ICON.MAX_WIDTH}
+      />
     );
   }
 
@@ -147,7 +138,7 @@ export default function ActivityPreparationTab({ activity, isLocked = false }) {
     );
   }
 
-  // A Game Plan exists — its display (the v2 rendering comes with U3)
+  // A Game Plan exists — its display (v1 brief, or the v2 plan — U3)
   return (
     <PrepCallBrief
       snapshot={snapshot}

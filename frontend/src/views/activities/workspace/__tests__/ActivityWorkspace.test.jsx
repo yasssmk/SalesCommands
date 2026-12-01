@@ -61,6 +61,13 @@ vi.mock("utils/displayError", () => ({
   displayErrorSnackbar: vi.fn(),
 }));
 
+// U3 — the band's meta reads the Game Plan's date (the snapshot shared by SWR
+// with the band's body).
+vi.mock("api/aiPipelines/prepCall", async (importOriginal) => ({
+  ...(await importOriginal()),
+  useGetPrepCallSnapshot: vi.fn(),
+}));
+
 vi.mock("api/aiPipelines/lastRun", () => ({
   useGetLastExtractionRun: vi.fn(() => ({
     lastRun: null,
@@ -134,6 +141,7 @@ vi.mock("sections/activities/workspace/ActivityNextStepsTab", () => ({
 
 import { useGetActivity } from "api/accounts/activities";
 import { useGetLastExtractionRun } from "api/aiPipelines/lastRun";
+import { useGetPrepCallSnapshot } from "api/aiPipelines/prepCall";
 import useAggregatedSignals from "api/signals/aggregatedSignals";
 import ThemeCustomization from "themes/index";
 import ActivityWorkspacePage from "views/activities/workspace";
@@ -241,7 +249,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   // Default: no signals → no halo. Halo tests override this.
   vi.mocked(useAggregatedSignals).mockReturnValue({ signals: [] });
+  setGamePlan(null);
 });
+
+function setGamePlan(snapshot) {
+  vi.mocked(useGetPrepCallSnapshot).mockReturnValue({
+    snapshot, snapshotLoading: false, snapshotError: null, mutateSnapshot: vi.fn(),
+  });
+}
 
 function setBandSignals(signals) {
   vi.mocked(useAggregatedSignals).mockReturnValue({ signals });
@@ -302,6 +317,26 @@ describe("ActivityWorkspacePage — tab-less stacked body", () => {
     setActivityType("CALL");
     renderPage();
     expect(bandTitlesInOrder()).toEqual([GAME_PLAN, "Source", "Signals"]);
+  });
+
+  it("U3: the Game Plan band's meta gives its generation date (PO decision 3)", () => {
+    setupRouter();
+    setActivityType("CALL");
+    setGamePlan({ schema_version: 2, output_kind: "PLAN", created_at: "2026-11-30T10:12:00Z",
+                  brief: {} });
+    renderPage();
+
+    const header = screen.getByText(GAME_PLAN).closest("[aria-expanded]");
+    expect(header).toHaveTextContent("Generated Nov 30, 2026");
+  });
+
+  it("U3: no Game Plan yet — no date in the band's meta", () => {
+    setupRouter();
+    setActivityType("CALL");
+    renderPage();
+
+    const header = screen.getByText(GAME_PLAN).closest("[aria-expanded]");
+    expect(header).not.toHaveTextContent("Generated");
   });
 
   it("keeps the Preparation band for MEETING and DEMO", () => {

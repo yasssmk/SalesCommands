@@ -27,10 +27,16 @@ import { isValidUUID } from "utils/validators";
 
 // ==============================|| GAME PLAN — UI CONSTANTS ||============================== //
 
-// Sprint 2 Game Plan, U1 — the colour ROLE of the Game Plan's muted state icons
-// (empty state, not available): a theme role read by sx, never a hard-coded
-// colour (the pattern of utils/activityTypes.js ACTIVITY_TYPE_ICON_COLOR).
-export const GAME_PLAN_STATE_ICON_COLOR = "text.secondary";
+// Sprint 2 Game Plan — the Game Plan's states (empty state, not available):
+// U1 put their icon on a theme token; U3 renders them with the shared
+// EmptyState (components/display/EmptyState.jsx:19 — icon in the theme's
+// muted token), at U1's rendering: a 48 px icon (theme.iconSizes.display), an
+// h5 title, a 400 px description (maxWidth in spacing units).
+export const GAME_PLAN_STATE_ICON = {
+  SIZE: "display",
+  TITLE_VARIANT: "h5",
+  MAX_WIDTH: 50,
+};
 
 // U2 — THE activity types a Game Plan is generated for (the ONE constant, read
 // by ActivityTabs and ActivityPreparationTab): a PLAN for a conversation, an AI
@@ -62,7 +68,77 @@ export const GAME_PLAN_LABELS = {
   // can_run_game_plan false (backend services/game_plan_access.py).
   NOT_ALLOWED:
     "Only an admin, a manager or the owner of this activity or of its deal can generate its Game Plan.",
+  // U3 — the Game Plan v2 (a PLAN), in the meeting's order.
+  SECTION_CONTEXT: "Context",
+  SECTION_OBJECTIVE: "Objective",
+  SECTION_EXPECTATIONS: "Their expectations",
+  SECTION_OPENING: "Opening",
+  SECTION_DISCOVERY: "Discovery",
+  SECTION_ARGUMENTS: "Arguments",
+  SECTION_CLOSING: "Closing",
+  // The verb of each section's key line.
+  SAY: "SAY",
+  ASK: "ASK",
+  GET: "GET",
+  THEY_EXPECT: "THEY EXPECT",
+  ANGLE: "ANGLE",
+  // The folded detail.
+  MORE: (n) => `${n} more`,
+  DETAIL: "detail",
+  WHY: "why",
+  PRODUCT_PITCH: "Product pitch",
+  ALL: "All",
+  // The plans' success criteria, the opening and the closing details.
+  SUCCESS: "Success",
+  TIME: "Time",
+  THEIR_AGENDA: "Their agenda",
+  OUR_AGENDA: "Our agenda",
+  EXPECTED_OUTCOME: "Expected outcome",
+  READING: "Reading",
+  NEXT_STEP: "Next step",
+  WITH_WHOM: "With whom",
+  WHEN: "When",
+  ADVANTAGE: "Advantage",
+  FEATURE: "What makes it possible",
+  // The discovery's conviction checks (needs_and_urgency, credibility, fit_and_value).
+  NEEDS_AND_URGENCY: "Needs and urgency",
+  CREDIBILITY: "Credibility",
+  FIT_AND_VALUE: "Fit and value",
+  // The campaign diagnostic (a campaign activity only).
+  CAMPAIGN_DIAGNOSTIC: "Sequence reading",
+  NEXT_MOVE: "Next move",
+  // The band's meta (U3, PO decision 3).
+  GENERATED_ON: (date) => `Generated ${date}`,
 };
+
+// The plans A / B / C of the objective (StatusPill roles).
+export const GAME_PLAN_PLAN_ROLES = { A: "primary", B: "secondary", C: "secondary" };
+
+// The discovery's conviction checks, in the plan's order (outline v2 keys).
+export const GAME_PLAN_CONVICTION_KEYS = [
+  ["needs_and_urgency", "NEEDS_AND_URGENCY"],
+  ["credibility", "CREDIBILITY"],
+  ["fit_and_value", "FIT_AND_VALUE"],
+];
+
+/**
+ * A Game Plan snapshot of schema v2 (G10): a PLAN rendered by GamePlanView;
+ * otherwise the v1 brief rendering.
+ */
+export function isGamePlanV2Plan(snapshot) {
+  return snapshot?.schema_version === 2 && snapshot?.output_kind === "PLAN";
+}
+
+/**
+ * The band's meta: when the Game Plan was generated (U3, PO decision 3).
+ * @param {string} [createdAt] - the snapshot's created_at (ISO).
+ * @returns {string|null}
+ */
+export function gamePlanGeneratedMeta(createdAt) {
+  return createdAt
+    ? GAME_PLAN_LABELS.GENERATED_ON(format(parseISO(createdAt), LAST_GAME_PLAN_DATE_FORMAT))
+    : null;
+}
 
 // The INFO codes of the run endpoint — business rules answered 200, never red
 // (backend ai_pipelines/constants.py PREP_CALL_*_CODE; G3 / G9 / G11).

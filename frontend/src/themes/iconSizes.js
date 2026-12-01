@@ -17,6 +17,7 @@
  *   lg: 18px  → between h5 and h4
  *   xl: 20px  → matches h4 (1.25rem)
  *   xxl: 24px → matches h3 (1.5rem)
+ *   display: 48px → a state's illustration (EmptyState)
  */
 export default function IconSizes() {
   return {
@@ -32,5 +33,6 @@ export default function IconSizes() {
     body: 14,             // Aligned with typography.body1
     title: 16,            // Aligned with typography.h5
     header: 20,           // Aligned with typography.h4
+    display: 48,          // A state's illustration (EmptyState, e.g. the Game Plan)
   };
 }

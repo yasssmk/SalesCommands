@@ -5,7 +5,6 @@ import PropTypes from 'prop-types';
 
 // MUI
 import Alert from '@mui/material/Alert';
-import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import Stack from '@mui/material/Stack';
@@ -15,7 +14,8 @@ import Typography from '@mui/material/Typography';
 import { BulbOutlined } from '@ant-design/icons';
 
 // Project imports
-import { GAME_PLAN_LABELS, GAME_PLAN_STATE_ICON_COLOR } from 'api/aiPipelines/prepCall';
+import EmptyState from 'components/display/EmptyState';
+import { GAME_PLAN_LABELS, GAME_PLAN_STATE_ICON } from 'api/aiPipelines/prepCall';
 
 // ==============================|| GAME PLAN — EMPTY STATE ||============================== //
 //
@@ -23,48 +23,45 @@ import { GAME_PLAN_LABELS, GAME_PLAN_STATE_ICON_COLOR } from 'api/aiPipelines/pr
 // the activity allows it (canGenerate); otherwise the reason as an INFO (the
 // theme's info Alert — a business rule, never red). Red is for a technical
 // error of the generation only (`error`).
+// U3 — the shared EmptyState (components/display/EmptyState.jsx:19), the
+// rendering of U1: the icon at theme.iconSizes.display (48 px), in the theme's
+// muted token; the title in h5.
 
 export default function PrepCallEmptyState({
   title, isMessage = false, onGenerate, isGenerating, canGenerate = true, blockedMessage, error,
 }) {
   return (
-    <Box
-      display="flex"
-      justifyContent="center"
-      alignItems="center"
-      minHeight="300px"
-    >
-      <Stack spacing={2} alignItems="center" textAlign="center">
-        <Box sx={{ display: 'flex', color: GAME_PLAN_STATE_ICON_COLOR }}>
-          <BulbOutlined style={{ fontSize: 48 }} />
-        </Box>
-        <Typography variant="h5" color="text.secondary">
-          {title}
-        </Typography>
-        <Typography variant="body2" color="text.secondary" maxWidth={400}>
-          {isMessage ? GAME_PLAN_LABELS.MESSAGE_EMPTY_BODY : GAME_PLAN_LABELS.PLAN_EMPTY_BODY}
-        </Typography>
-        {error && (
-          <Typography variant="body2" color="error">
-            {error}
-          </Typography>
-        )}
-        {canGenerate ? (
-          <Button
-            variant="contained"
-            onClick={onGenerate}
-            disabled={isGenerating}
-            startIcon={isGenerating ? <CircularProgress size={16} color="inherit" /> : null}
-          >
-            {isGenerating ? GAME_PLAN_LABELS.GENERATING : GAME_PLAN_LABELS.GENERATE}
-          </Button>
-        ) : (
-          <Alert severity="info" sx={{ maxWidth: 480, textAlign: 'left' }}>
-            {blockedMessage}
-          </Alert>
-        )}
-      </Stack>
-    </Box>
+    <EmptyState
+      icon={BulbOutlined}
+      iconSize={GAME_PLAN_STATE_ICON.SIZE}
+      title={title}
+      titleVariant={GAME_PLAN_STATE_ICON.TITLE_VARIANT}
+      description={isMessage ? GAME_PLAN_LABELS.MESSAGE_EMPTY_BODY : GAME_PLAN_LABELS.PLAN_EMPTY_BODY}
+      maxWidth={GAME_PLAN_STATE_ICON.MAX_WIDTH}
+      action={
+        <Stack spacing={2} alignItems="center">
+          {error && (
+            <Typography variant="body2" color="error">
+              {error}
+            </Typography>
+          )}
+          {canGenerate ? (
+            <Button
+              variant="contained"
+              onClick={onGenerate}
+              disabled={isGenerating}
+              startIcon={isGenerating ? <CircularProgress size={16} color="inherit" /> : null}
+            >
+              {isGenerating ? GAME_PLAN_LABELS.GENERATING : GAME_PLAN_LABELS.GENERATE}
+            </Button>
+          ) : (
+            <Alert severity="info" sx={{ maxWidth: 480, textAlign: 'left' }}>
+              {blockedMessage}
+            </Alert>
+          )}
+        </Stack>
+      }
+    />
   );
 }
 

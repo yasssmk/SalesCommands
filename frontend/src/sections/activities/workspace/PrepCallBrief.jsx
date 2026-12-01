@@ -17,7 +17,10 @@ import Typography from '@mui/material/Typography';
 import { SyncOutlined } from '@ant-design/icons';
 
 // Project imports
-import { GAME_PLAN_LABELS } from 'api/aiPipelines/prepCall';
+import { GAME_PLAN_LABELS, isGamePlanV2Plan } from 'api/aiPipelines/prepCall';
+
+// Section imports
+import GamePlanView from 'sections/activities/workspace/gamePlan/GamePlanView';
 
 // ==============================|| BRIEF MODE CHIP COLORS ||============================== //
 
@@ -37,6 +40,10 @@ export default function PrepCallBrief({
   const brief = snapshot?.brief;
   if (!brief) return null;
 
+  // U3 — a Game Plan v2 (a PLAN): GamePlanView, no mode label (a single
+  // Game Plan mode since G10); its date is in the band's meta. A v1 brief
+  // keeps its rendering unchanged.
+  const isV2 = isGamePlanV2Plan(snapshot);
   const briefMode = snapshot?.brief_mode || 'DISCOVERY';
   const createdAt = snapshot?.created_at;
 
@@ -51,11 +58,13 @@ export default function PrepCallBrief({
       >
         <Stack direction="row" spacing={1} alignItems="center">
           <Typography variant="h5">{title}</Typography>
-          <Chip
-            label={briefMode}
-            color={MODE_COLORS[briefMode] || 'default'}
-            size="small"
-          />
+          {!isV2 && (
+            <Chip
+              label={briefMode}
+              color={MODE_COLORS[briefMode] || 'default'}
+              size="small"
+            />
+          )}
         </Stack>
         {canRegenerate && (
           <Button
@@ -83,6 +92,16 @@ export default function PrepCallBrief({
 
       <Divider sx={{ mb: 2 }} />
 
+      {isV2 ? <GamePlanView plan={brief} /> : <BriefV1 brief={brief} createdAt={createdAt} />}
+    </Box>
+  );
+}
+
+// ==============================|| PREP CALL — THE v1 BRIEF (unchanged) ||============================== //
+
+function BriefV1({ brief, createdAt }) {
+  return (
+    <>
       {/* Context */}
       {brief.context && (
         <Box sx={{ mb: 3 }}>
@@ -197,9 +216,14 @@ export default function PrepCallBrief({
           </Typography>
         </>
       )}
-    </Box>
+    </>
   );
 }
+
+BriefV1.propTypes = {
+  brief: PropTypes.object.isRequired,
+  createdAt: PropTypes.string,
+};
 
 PrepCallBrief.propTypes = {
   /** « Game Plan » or « AI Email generation by Game Plan » (U2). */
@@ -208,7 +232,11 @@ PrepCallBrief.propTypes = {
   canRegenerate: PropTypes.bool,
   blockedMessage: PropTypes.string,
   snapshot: PropTypes.shape({
+    /** 1 (the v1 brief) or 2 (G10: a Game Plan v2, rendered by GamePlanView). */
+    schema_version: PropTypes.number,
+    output_kind: PropTypes.string,
     brief_mode: PropTypes.string,
+    // The v1 brief's shape; a v2 PLAN is described by GamePlanView.
     brief: PropTypes.shape({
       context: PropTypes.string,
       objectives: PropTypes.arrayOf(PropTypes.shape({

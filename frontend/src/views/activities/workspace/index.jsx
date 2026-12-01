@@ -40,7 +40,11 @@ import useActivityHeaderProps from "sections/activities/workspace/ActivityHeader
 // gate (activity_type ∈ CALL/MEETING/DEMO). Reused here as the eligibility
 // oracle for the Preparation band — the tab selector itself is gone.
 import { getVisibleTabs } from "sections/activities/workspace/ActivityTabs";
-import { gamePlanTitle } from "api/aiPipelines/prepCall";
+import {
+  gamePlanGeneratedMeta,
+  gamePlanTitle,
+  useGetPrepCallSnapshot,
+} from "api/aiPipelines/prepCall";
 import ActivityContextSection from "sections/activities/workspace/ActivityContextSection";
 import ActivityPreparationTab from "sections/activities/workspace/ActivityPreparationTab";
 import ActivityNotesTab from "sections/activities/workspace/ActivityNotesTab";
@@ -217,6 +221,12 @@ export default function ActivityWorkspacePage() {
     (tab) => tab.id === "preparation",
   );
 
+  // U3 (PO decision 3) — the Game Plan's date in its band's meta. The same
+  // SWR key as the band's body (ActivityPreparationTab): one request.
+  const { snapshot: gamePlanSnapshot } = useGetPrepCallSnapshot(
+    showPreparation ? activity?.id : null,
+  );
+
   // ==============================|| CONTEXTUAL BREADCRUMB (pilot — L0) ||============================== //
 
   const { setCrumbs } = useBreadcrumb();
@@ -329,6 +339,7 @@ export default function ActivityWorkspacePage() {
               title={gamePlanTitle(activity?.activity_type)}
               icon={ExperimentOutlined}
               defaultExpanded={!analyzed}
+              meta={gamePlanGeneratedMeta(gamePlanSnapshot?.created_at)}
             >
               <ActivityPreparationTab activity={activity} isLocked={isLocked} />
             </CollapsibleStrip>
