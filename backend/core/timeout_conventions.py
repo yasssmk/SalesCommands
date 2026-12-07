@@ -72,11 +72,13 @@ R1 - COST GATE (T3/T4):
     `core.idempotency.start_op()` first. Views that bypass this gate
     are reviewer-blockers.
 
-R2 - SLA CHAIN:
-    backend_capacity >= frontend_axios_timeout >= provider_timeout * num_calls
-    The shortest link breaks robustness. With uvicorn async workers,
-    "backend_capacity" is bounded by --graceful-timeout (deploy SIGTERM
-    grace) and thread pool exhaustion, not by --timeout. See GUNICORN
+R2 - SLA CHAIN (rewritten by the homogenisation T0, after the A4 measure):
+    client_poll_window >= provider_timeout * num_calls
+    A T4 run outlives the client timeout (the bulk profile is 18 s, an LLM
+    call up to 150 s): the POST answers or times out, then the client
+    polls the operation (R3). The poll window — not the axios timeout — must
+    cover the run. The former chain (backend >= axios >= provider * calls)
+    cannot hold (18 s < 150 s). The worker is not the bound: see GUNICORN
     NOTES below.
 
 R3 - POLLING FALLBACK (T2+):
@@ -134,6 +136,12 @@ TIER_T4_EXTERNAL_PIPELINE    = 'T4'
 # value so callers do not have to import the implementation module.
 IDEMPOTENCY_REDIS_TTL_SECONDS = 600  # 10 minutes
 
+# An INFO answer or a failure (core/idempotent_run.py respond_short /
+# record_failure) is replayed only long enough to absorb a double click / a
+# second tab: the rule is evaluated again on the next click. Was the AI
+# pipelines' AI_RUN_SHORT_REPLAY_TTL_SECONDS (kept there as its alias).
+IDEMPOTENCY_SHORT_REPLAY_TTL_SECONDS = 10
+
 # Strategy identifiers (used in docstrings and code annotations)
 IDEMPOTENCY_STRATEGY_NONE          = 'none'
 IDEMPOTENCY_STRATEGY_RANDOM        = 'random'         # axios auto-injected UUID
@@ -143,10 +151,11 @@ IDEMPOTENCY_STRATEGY_DETERMINISTIC = 'deterministic'  # client-computed hash of 
 # ============================================================================
 # POLLING
 # ============================================================================
-# Mirrors frontend `handleBulkTimeout` + `pollOperationStatus` defaults.
-# If these change client-side, update the constants here so they stay
-# in sync. The server respects the Redis TTL (10 min) regardless --
-# these are the client expectations.
+# What the server tells a polling client: the poll_url of a 202 and its
+# Retry-After (core/idempotent_run.py). The client-side windows differ per
+# caller (FRONTEND_POLL_* below, the front's actual values) — the
+# homogenisation T1 gives them ONE config. POLLING_MAX_ATTEMPTS x
+# POLLING_INTERVAL_SECONDS is the deal health's window (~3 min).
 
 POLLING_ENDPOINT_PATTERN     = '/ops/{key}/'  # GET endpoint, see backend/ops/urls.py
 POLLING_MAX_ATTEMPTS         = 36              # ~3 minutes at 5-second interval
@@ -177,17 +186,25 @@ AI_PIPELINE_IDEMPOTENCY_STRATEGY         = IDEMPOTENCY_STRATEGY_DETERMINISTIC
 #       --graceful-timeout 12
 #       --keep-alive 2
 #
-# Why --timeout 12 is fine for T4 (10-180s pipeline) under uvicorn:
+# Why --timeout 12 is fine for T4 (10-180s pipeline) under uvicorn —
+# MEASURED (homogenisation A4, 07/12, local, the Procfile's exact command, 1
+# worker, a real sync OpenAI SDK call against a local fake that answers after
+# N s, GET /healthz/ every second meanwhile):
+#     1 run of 30 s       -> 200 in 30.7 s; /healthz/ 8/8 in < 0.1 s
+#     6 runs of 60 s      -> 6 x 200 in 60.1 s; /healthz/ 10/10 in < 0.1 s
+#     1 run of 150 s      -> 200 in 150 s; /healthz/ 5/5 in < 0.1 s
+#     the worker was never restarted (one « Booting worker » in the log).
 #   * `-k uvicorn.workers.UvicornWorker` runs each worker as an async
-#     event loop.
-#   * Django sync views are dispatched to a thread pool via
-#     `sync_to_async`. The thread blocks during the LLM call, but the
-#     event loop stays free.
-#   * The event loop responds to the gunicorn master heartbeat
-#     regardless of whether sync view threads are busy. So worker
-#     liveness is satisfied -- --timeout 12 is respected.
-#   * Conclusion: --timeout = liveness check, NOT per-request budget,
-#     for async worker classes.
+#     event loop; it answers the master's heartbeat while views run, so
+#     --timeout is a liveness check, NOT a per-request budget.
+#   * Django runs each request's sync view in its OWN thread context
+#     (django/core/handlers/asgi.py: `async with ThreadSensitiveContext()`
+#     per request) — not one shared thread, nor a bounded pool: a long run
+#     occupies its own thread only, the other requests are not blocked.
+#   * The real bound of concurrent long runs is the database: each one
+#     keeps its Postgres connection for its whole duration (CONN_MAX_AGE).
+#   * Known: an LLM call inside transaction.atomic() keeps a transaction
+#     open for its whole duration (homogenisation T0b moves it out).
 #
 # Why --graceful-timeout 12 is a known T4 deploy-time risk:
 #   * On SIGTERM (deploy, autoscale), gunicorn gives in-flight
@@ -208,7 +225,19 @@ GRACEFUL_TIMEOUT_T4_RECOMMENDED = 200  # seconds
 # in frontend/src/config/auth -> TIMEOUT_PROFILES)
 # ============================================================================
 # Listed here so backend code reading this convention sees the full
-# picture. Do not import; these are documentation.
+# picture. Do not import; these are documentation — held to the front's
+# actual values by tests/core/test_timeout_conventions_mirror.py.
 
 FRONTEND_AXIOS_PROFILE_FOR_T4 = 'bulk'  # see frontend/src/utils/axiosClient.js
-FRONTEND_AXIOS_TIMEOUT_BULK   = 60      # seconds (authConfig.TIMEOUT_PROFILES.BULK)
+FRONTEND_AXIOS_TIMEOUT_BULK   = 18      # seconds (authConfig.TIMEOUT_PROFILES.BULK; was written 60)
+
+# The front's polling, per caller (the homogenisation T1 merges them):
+# frontend/src/utils/pollOperationStatus.js DEFAULT_CONFIG — the bulk
+# operations; exponential delays 1 s x2, capped at 8 s: ~31 s.
+FRONTEND_POLL_DEFAULT = {'max_attempts': 6, 'base_delay_ms': 1000, 'max_delay_ms': 8000}
+# frontend/src/api/aiPipelines/dealHealth.js DEAL_HEALTH_POLL_CONFIG — the
+# deal health polls its latest snapshot: 36 x 5 s, ~3 min.
+FRONTEND_POLL_DEAL_HEALTH = {'interval_ms': 5000, 'max_attempts': 36}
+# frontend/src/api/aiPipelines/activityExtraction.js EXTRACTION_POLL_CONFIG —
+# the extraction polls its operation: 2 s x2, capped at 15 s: ~2.5 min.
+FRONTEND_POLL_EXTRACTION = {'max_attempts': 12, 'base_delay_ms': 2000, 'max_delay_ms': 15000}

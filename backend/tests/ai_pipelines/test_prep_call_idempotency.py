@@ -8,7 +8,7 @@ layer 1 (Redis) intentionally omitted »): two concurrent POSTs with the same
 Idempotency-Key both ran the pipeline — two LLM calls.
 
 Now: the deal health's mechanics (core/idempotency start_op / complete_op /
-fail_op), extracted to views/run_idempotency.py and shared by both views,
+fail_op), extracted to core/idempotent_run.py (T0) and shared by both views,
 after the permission (403):
   * the same key while running -> 202 + poll_url, no second LLM call;
   * once answered -> the answer replayed, no new call: a success for

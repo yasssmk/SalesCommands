@@ -594,7 +594,7 @@ export const toggleUserStatus = async (userId) => {
  * ✅ BULK CREATE USERS
  *
  * Crée plusieurs utilisateurs en une seule requête
- * ✅ STEP 4.2: Uses 'bulk' profile (60s timeout)
+ * ✅ STEP 4.2: Uses 'bulk' profile (18s timeout)
  *
  * @param {Array} users - Array of user objects
  * @param {string} mode - 'partial' (continue on error) or 'strict' (all or nothing)
@@ -873,7 +873,7 @@ export const createBulkUsers = async (
  * ✅ BULK DELETE USERS
  *
  * Supprime plusieurs utilisateurs en une seule requête
- * ✅ STEP 4.2: Uses 'bulk' profile (60s timeout)
+ * ✅ STEP 4.2: Uses 'bulk' profile (18s timeout)
  * ⚠️ En MVP/dev: suppression PHYSIQUE (hard delete)
  * ⚠️ En prod: utiliser bulkSoftDeleteUsers à la place
  *
@@ -1159,7 +1159,7 @@ export const bulkDeleteUsers = async (
  * ✅ BULK UPDATE USERS
  *
  * Met à jour plusieurs utilisateurs en une seule requête
- * ✅ STEP 4.2: Uses 'bulk' profile (60s timeout)
+ * ✅ STEP 4.2: Uses 'bulk' profile (18s timeout)
  *
  * @param {Array<string>} userIds - Array of user IDs to update
  * @param {Object} patchData - Data to apply to all selected users

@@ -40,7 +40,8 @@ from rest_framework.response import Response
 
 from core.apps_shared_methods import BaseAPIView
 from core.error_messages import AIPipelineErrorMessages, CoreErrorMessages
-from core.exceptions import StandardizedPermissionDenied, StandardizedValidationError
+from core.exceptions import StandardizedPermissionDenied
+from core.idempotent_run import IdempotentRun
 from core.timeout_conventions import IDEMPOTENCY_REDIS_TTL_SECONDS
 from core.jwt_helpers import CustomJWTAuthentication
 from core.throttling import AIRateThrottle
@@ -67,7 +68,6 @@ from ..services.game_plan_access import (
     game_plan_output_kind,
 )
 from ..services.prep_call.input_pack_assembler import PrepInputPackAssembler
-from .run_idempotency import IdempotentRun
 
 
 logger = logging.getLogger(__name__)
@@ -135,7 +135,7 @@ class PrepCallRunView(BaseAPIView):
             raise StandardizedPermissionDenied(CoreErrorMessages.PERMISSION_DENIED)
 
         # G12 — Layer 1: Redis idempotency (TD-50), the deal health's
-        # mechanics (views/run_idempotency.py), AFTER the 403 and before any
+        # mechanics (core/idempotent_run.py), AFTER the 403 and before any
         # rule, read or LLM call: the same key while running -> 202, once
         # answered -> replayed (a success for IDEMPOTENCY_REDIS_TTL_SECONDS, an
         # INFO / a failure for AI_RUN_SHORT_REPLAY_TTL_SECONDS). No key: a
@@ -149,17 +149,15 @@ class PrepCallRunView(BaseAPIView):
         replay = idem.start()
         if replay is not None:
             return replay
-        try:
-            return self._run(request, idem, activity, client_id, target_contact,
-                             validated.get('language_overrides'), log_ctx)
-        except StandardizedValidationError as exc:
-            # The standard 400 (G11: an override to an unknown recipient) —
-            # answered and replayed briefly, never left « running ».
-            response = self.handle_exception(exc)
-            return idem.respond_short(response.data, response.status_code)
-        except Exception as exc:
-            idem.record_failure(exc)
-            raise
+        # The WHOLE run guarded (core/idempotent_run.py guard, homogenisation
+        # T0): a standard 400 (G11: an override to an unknown recipient) is
+        # answered and replayed briefly; a crash is recorded as a failure —
+        # never left « running ».
+        return idem.guard(
+            lambda: self._run(request, idem, activity, client_id, target_contact,
+                              validated.get('language_overrides'), log_ctx),
+            view=self,
+        )
 
     def _run(self, request, idem, activity, client_id, target_contact, language_overrides, log_ctx):
         """The rules, then the generation — every answer recorded by `idem`."""

@@ -452,7 +452,7 @@ export async function deleteAccount(accountId) {
  * ✅ BULK DELETE ACCOUNTS
  *
  * Delete multiple accounts in a single request
- * Uses 'bulk' profile (60s timeout)
+ * Uses 'bulk' profile (18s timeout)
  *
  * @param {Array<string>} accountIds - Array of account IDs to delete
  * @param {string} mode - 'partial' (continue on error) or 'strict' (all or nothing)
@@ -719,7 +719,7 @@ export const bulkDeleteAccounts = async (
  * ✅ BULK UPDATE ACCOUNTS
  *
  * Update multiple accounts in a single request
- * Uses 'bulk' profile (60s timeout)
+ * Uses 'bulk' profile (18s timeout)
  *
  * @param {Array<string>} accountIds - Array of account IDs to update
  * @param {Object} patchData - Data to apply to all selected accounts
@@ -1008,7 +1008,7 @@ export const bulkUpdateAccounts = async (
  * ✅ BULK CREATE ACCOUNTS (CSV Import)
  *
  * Create multiple accounts in a single request
- * Uses 'bulk' profile (60s timeout)
+ * Uses 'bulk' profile (18s timeout)
  *
  * @param {Array} accounts - Array of account objects
  * @param {string} mode - 'partial' (continue on error) or 'strict' (all or nothing)

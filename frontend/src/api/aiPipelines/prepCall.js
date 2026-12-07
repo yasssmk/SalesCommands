@@ -223,7 +223,7 @@ const endpoints = {
  * Run prep-call brief pipeline on an activity.
  *
  * Triggers POST /module-ai-pipelines/prep-call/run/ with bulk profile
- * (60s timeout). The backend performs a single LLM call and persists a
+ * (18s timeout). The backend performs a single LLM call and persists a
  * PrepCallSnapshot atomically.
  *
  * On any outcome (success or error), snapshot caches are revalidated so

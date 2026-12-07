@@ -91,10 +91,10 @@ PROVIDER_CONFIG = getattr(settings, 'AI_PIPELINES_PROVIDER_CONFIG', {
     # cost; no pinned snapshot listed, so the model may change under the same
     # name -- the eval is the guard); gpt-5.4-mini becomes the challenger.
     # timeout_s 90: the extraction runs its stages sequentially inside one
-    # request whose client falls back to polling for ~180 s
-    # (core/timeout_conventions.py POLLING_MAX_ATTEMPTS x
-    # POLLING_INTERVAL_SECONDS); rule R2 asks that window to cover the sum of
-    # the calls. Estimating the 7 other stages at ~5-10 s each (~60 s, not
+    # request whose client falls back to polling for ~2.5 min
+    # (core/timeout_conventions.py FRONTEND_POLL_EXTRACTION — was written
+    # ~180 s, corrected by the homogenisation T0); rule R2 asks that window
+    # to cover the sum of the calls. Estimating the 7 other stages at ~5-10 s each (~60 s, not
     # measured), 90 s is the share left to People -- about 1.5x the time to
     # emit the full 8192-token budget at ~100 tokens/s, reasoning included.
     # Kept until the eval measures the real durations (mean / max duration_ms).

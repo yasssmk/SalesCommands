@@ -49,6 +49,7 @@ from core.apps_shared_methods import BaseAPIView
 from core.error_messages import AIPipelineErrorMessages, CoreErrorMessages
 from core.exceptions import StandardizedPermissionDenied
 from core.jwt_helpers import CustomJWTAuthentication
+from core.idempotent_run import IdempotentRun
 from core.timeout_conventions import IDEMPOTENCY_REDIS_TTL_SECONDS
 
 from core.throttling import AIRateThrottle
@@ -66,7 +67,6 @@ from ..constants import (
 )
 from ..pipelines.deal_health import DealHealthPipeline
 from ..serializers.deal_health_serializer import DealHealthRunInputSerializer
-from .run_idempotency import IdempotentRun
 
 
 logger = logging.getLogger(__name__)
@@ -127,7 +127,7 @@ class DealHealthRunView(BaseAPIView):
         # -----------------------------------------------------------------
         # Layer 1 — Redis idempotency (activity_extraction_view.py:208-242)
         # -----------------------------------------------------------------
-        # (views/run_idempotency.py — shared with the Game Plan since G12.)
+        # (core/idempotent_run.py — shared with the Game Plan since G12.)
         idem = IdempotentRun(
             request, client_id_str, event='deal_health_run',
             running_message='A deal health analysis is already in progress for this deal.',
@@ -136,7 +136,15 @@ class DealHealthRunView(BaseAPIView):
         replay = idem.start()
         if replay is not None:
             return replay
+        # Homogenisation T0 — the WHOLE run is guarded (was `pipeline.run`
+        # only: a crash while serializing left the op « running » 10 min).
+        return idem.guard(
+            lambda: self._run(request, idem, decision_cycle, client_id, log_ctx),
+            view=self,
+        )
 
+    def _run(self, request, idem, decision_cycle, client_id, log_ctx):
+        """The run — every answer recorded by `idem`."""
         # -----------------------------------------------------------------
         # The run (its guards first — DealHealthPipeline, A10)
         # -----------------------------------------------------------------

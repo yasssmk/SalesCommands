@@ -86,7 +86,7 @@ export const authConfig = {
    *   api.get(url, { profile: 'critical' })  // 8s timeout
    *   api.get(url, { profile: 'widget' })    // 4s timeout
    *   api.post(url, data)                    // 10s timeout (default for mutations)
-   *   api.post(url, data, { profile: 'bulk' }) // 60s timeout
+   *   api.post(url, data, { profile: 'bulk' }) // 18s timeout (TIMEOUT_PROFILES.BULK)
    */
   TIMEOUT_PROFILES: {
     CRITICAL: 8000, // 8s - Critical GET requests (main data: users, accounts, contacts)

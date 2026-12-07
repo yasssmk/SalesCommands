@@ -456,7 +456,7 @@ function addInterceptorsToClient(client, profile) {
  * - critical: Main data fetching (users, accounts, contacts) - 8s
  * - widget: Dashboard widgets, quick stats - 4s
  * - mutation: Form submissions, CRUD operations - 10s
- * - bulk: Import/export, bulk operations - 60s
+ * - bulk: Import/export, bulk operations - 18s
  * - auth: Login, token refresh - 5s (faster fail for auth issues)
  *
  * All clients share the same interceptor logic (401 refresh, 429 handling, etc.)
@@ -622,7 +622,7 @@ export default axiosClient;
  *   api.get(url)                          // Uses 'critical' profile (8s)
  *   api.get(url, { profile: 'widget' })   // Uses 'widget' profile (4s)
  *   api.post(url, data)                   // Uses 'mutation' profile (10s)
- *   api.post(url, data, { profile: 'bulk' }) // Uses 'bulk' profile (60s)
+ *   api.post(url, data, { profile: 'bulk' }) // Uses 'bulk' profile (18s)
  *
  * Auto-detection:
  *   api.get('/bulk-delete')               // Auto-detects 'bulk' profile
@@ -647,7 +647,7 @@ export const api = {
   /**
    * POST request with profile-aware timeout
    * Default: 'mutation' profile (10s)
-   * Override: { profile: 'bulk' } for 60s timeout
+   * Override: { profile: 'bulk' } for 18s timeout
    */
   post: (url, data = {}, config = {}) => {
     const profile = detectProfile("POST", url, config.profile);

@@ -28,6 +28,7 @@ from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from app_modules.activities.constants import ActivityType
+from core.timeout_conventions import IDEMPOTENCY_SHORT_REPLAY_TTL_SECONDS
 
 
 # =============================================================================
@@ -401,9 +402,10 @@ DEAL_HEALTH_CYCLE_CLOSED_CODE = 'DEAL_HEALTH_CYCLE_CLOSED'
 # key anyway). An INFO answer or a failure is kept only long enough to absorb
 # a double click / a second tab, so the rule is evaluated again on the next
 # click (a source added, a retry after an LLM error). ONE value for every AI
-# run endpoint (views/run_idempotency.py — the deal health and, since sprint 2
+# run endpoint (core/idempotent_run.py — the deal health and, since sprint 2
 # Game Plan G12, the Game Plan); the deal-health name is kept as its alias.
-AI_RUN_SHORT_REPLAY_TTL_SECONDS = 10
+# Homogenisation T0: the value is core's (IdempotentRun moved to core).
+AI_RUN_SHORT_REPLAY_TTL_SECONDS = IDEMPOTENCY_SHORT_REPLAY_TTL_SECONDS
 DEAL_HEALTH_SHORT_REPLAY_TTL_SECONDS = AI_RUN_SHORT_REPLAY_TTL_SECONDS
 
 # =============================================================================
@@ -480,8 +482,8 @@ CLAUDE_REFUSAL_FALLBACK_MODELS = frozenset({
 
 # The deal health's own call timeout (amendment A6), in seconds. The view is
 # synchronous; the front polls ~180 s for the snapshot after a client
-# timeout (core/timeout_conventions.py POLLING_MAX_ATTEMPTS x
-# POLLING_INTERVAL_SECONDS), so a call must end within that window.
+# timeout (core/timeout_conventions.py FRONTEND_POLL_DEAL_HEALTH: 36 x 5 s),
+# so a call must end within that window.
 # Provisional — measured at step 7.
 DEAL_HEALTH_TIMEOUT_S = 150
 # Room for the v2 answer and the reasoning tokens (they count in max_tokens).

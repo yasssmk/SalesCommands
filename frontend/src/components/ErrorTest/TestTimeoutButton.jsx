@@ -7,7 +7,7 @@
  * - CRITICAL (8s) : GET requests principales
  * - WIDGET (4s)   : Dashboards, stats rapides
  * - MUTATION (10s): POST/PUT/PATCH/DELETE
- * - BULK (60s)    : Import/export, bulk operations
+ * - BULK (18s)    : Import/export, bulk operations
  * 
  * Usage :
  * 1. Importer dans une page (ex: views/admin/users/list.jsx)
@@ -71,7 +71,7 @@ const TEST_PROFILES = [
   {
     name: 'BULK',
     timeout: authConfig.TIMEOUT_PROFILES.BULK,
-    sleepDuration: 65, // 65s (> 60s timeout)
+    sleepDuration: 65, // 65s (> the 18s timeout)
     method: 'POST',
     color: 'secondary',
     description: 'Bulk operations (import/export)',
