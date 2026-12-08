@@ -567,6 +567,9 @@ class PrepCallBriefMode(models.TextChoices):
 # brief_mode); v2: the Game Plan / message (G10 / G11). The existing rows are v1.
 PREP_CALL_SCHEMA_V1 = 1
 PREP_CALL_SCHEMA_V2 = 2
+# Refonte v3 (R2): the Game Plan v3 (prompts/prep_call/game_plan_v3.py). The
+# v2 snapshots stay readable (their schema and validator are kept).
+PREP_CALL_SCHEMA_V3 = 3
 
 # The INFO codes of the prep-call run endpoint — business rules answered
 # 200 + a code, never a 400 (the deal health's pattern; messages in
@@ -596,6 +599,32 @@ PREP_CALL_MAX_CHARS_PER_SOURCE = DEAL_HEALTH_MAX_CHARS_PER_SOURCE
 PREP_CALL_PLAN_LABELS = ('A', 'B', 'C')
 PREP_CALL_ARGUMENTS_MAX = DEAL_HEALTH_TOP_ARGUMENTS_MAX
 PREP_CALL_RHETORIC_LABELS = DEAL_HEALTH_RHETORIC_LABELS
+
+# The Game Plan v3 (refonte, R2, PO proposal B2): its bounds — beyond, the
+# answer is REFUSED (PromptParseError, the v2 bound's policy) — and its enums.
+#   * discovery: at most 12 questions, as many as the meeting and the step
+#     need (PO decision);
+#   * expectations: the prospect's, a few lines;
+#   * close.planned: one entry per meeting to confirm or to schedule — the
+#     planned activities the pack carries at most.
+PREP_CALL_DISCOVERY_MAX = 12
+PREP_CALL_EXPECTATIONS_MAX = 5
+PREP_CALL_CLOSE_PLANNED_MAX = PREP_CALL_PLANNED_ACTIVITIES_MAX
+# What the rep brings back from the conversation: a piece of information, or
+# a point of agreement.
+PREP_CALL_BRING_BACK_KINDS = ('INFO', 'AGREEMENT')
+# The close ALWAYS pushes toward a next meeting: CONFIRM one already planned
+# (an activity of the pack's planned_activities), else SCHEDULE one.
+PREP_CALL_CLOSE_CONFIRM = 'CONFIRM'
+PREP_CALL_CLOSE_SCHEDULE = 'SCHEDULE'
+PREP_CALL_CLOSE_ACTIONS = (PREP_CALL_CLOSE_CONFIRM, PREP_CALL_CLOSE_SCHEDULE)
+# The ref of the n-th planned activity of the pack in the prompt (P1, P2...):
+# the activity's id is server side, never written in a prompt.
+PREP_CALL_PLANNED_REF_PREFIX = 'P'
+PREP_CALL_DISCOVERY_KINDS = ('OPEN', 'CLOSED', 'REVALIDATE')
+# The objective a question serves, in the order the questions are asked
+# (server side: in the snapshot, read by the evaluation, not shown).
+PREP_CALL_DISCOVERY_SERVES = ('WIN_DEAL', 'VALIDATE_STEP', 'NEXT_STEPS')
 
 # The AI message of a Game Plan (G11, PO decisions Q2 / Q3 / Q7): one message
 # per recipient — a participant of the roster WITH a contact (Q2) — in ONE

@@ -20,6 +20,21 @@ and apply_profiles):
   * campaign_diagnostic is null unless the pack carries a campaign block
     (a campaign activity outside a cycle, G8).
 
+validate_plan_v3 (refonte v3, R2) validates the Game Plan v3
+(prompts/prep_call/game_plan_v3.py) with the SAME policy:
+  * REFUSED (PromptParseError): the structure and the enums; the bounds —
+    expectations <= PREP_CALL_EXPECTATIONS_MAX, discovery <=
+    PREP_CALL_DISCOVERY_MAX, close.planned <= PREP_CALL_CLOSE_PLANNED_MAX,
+    plus the v2 ones; a last name of the roster;
+  * close.planned.activity designates an activity of the pack's
+    planned_activities by its ref (P1, P2..., planned_activity_refs) —
+    never guessed: a CONFIRM whose ref is not one of them (or null), a
+    SCHEDULE naming one, an activity designated twice are DROPPED and traced;
+    a kept entry carries the activity's id (server side, activity_id);
+  * the participants' refs, campaign_diagnostic: as in v2;
+  * the questions ordered by the objective they serve (B2: WIN_DEAL, then
+    VALIDATE_STEP, then NEXT_STEPS), the LLM's order kept within each.
+
 validate_messages (G11) applies the SAME refusal to the AI message, and
 resolves each message's ref against the RECIPIENTS of the pack (exact
 label): unknown / repeated -> dropped, a language other than the
@@ -31,18 +46,29 @@ import copy
 
 from app_modules.ai_pipelines.constants import (
     PREP_CALL_ARGUMENTS_MAX,
+    PREP_CALL_BRING_BACK_KINDS,
+    PREP_CALL_CLOSE_ACTIONS,
+    PREP_CALL_CLOSE_CONFIRM,
+    PREP_CALL_CLOSE_PLANNED_MAX,
+    PREP_CALL_DISCOVERY_KINDS,
+    PREP_CALL_DISCOVERY_MAX,
+    PREP_CALL_DISCOVERY_SERVES,
+    PREP_CALL_EXPECTATIONS_MAX,
     PREP_CALL_PLAN_LABELS,
 )
 from app_modules.ai_pipelines.prompts.base import PromptParseError
+from app_modules.ai_pipelines.prompts.prep_call.game_plan_v3 import planned_activity_refs
 from app_modules.ai_pipelines.services.participant_refs import names_appearing_in_text
 
 
-__all__ = ['validate_messages', 'validate_plan']
+__all__ = ['validate_messages', 'validate_plan', 'validate_plan_v3']
 
 _OPENING_KEYS = ('objective', 'time', 'client_agenda', 'our_agenda', 'expected_outcome')
 _CLOSING_KEYS = ('next_step', 'with_whom', 'when', 'keep_control')
 _CONVICTION_KEYS = ('needs_and_urgency', 'credibility', 'fit_and_value')
 _ARGUMENT_KEYS = ('benefit', 'advantage', 'feature')
+_CONTEXT_V3_KEYS = ('deal_stake', 'step_stake', 'to_validate')
+_OPENING_V3_KEYS = ('purpose', 'context', 'time', 'hook')
 # The lists whose entries name a participant by `ref`.
 _REF_LISTS = ('participants', 'argumentation')
 
@@ -72,6 +98,46 @@ def validate_plan(parsed, *, people, last_names, has_campaign):
     counts = {'unknown_refs': [], 'ambiguous_refs': []}
     for key in _REF_LISTS:
         plan[key] = _resolved(plan[key], people, counts)
+    if not has_campaign:
+        plan['campaign_diagnostic'] = None
+    return plan, counts
+
+
+def validate_plan_v3(parsed, *, people, last_names, has_campaign, planned_activities):
+    """
+    Validate a Game Plan v3 answer and return what is persisted.
+
+    Args:
+        parsed:             the JSON answer.
+        people:             ActivityRoster of the activity (None: every ref unknown).
+        last_names:         frozenset of normalised last names (never written).
+        has_campaign:       the pack carries a campaign block.
+        planned_activities: the pack's planned_activities (R1).
+
+    Returns:
+        (plan, counts) — plan: a copy with the dropped refs and planned
+        entries removed, campaign_diagnostic forced to None without a
+        campaign, the questions ordered by `serves`; counts:
+        {'unknown_refs', 'ambiguous_refs', 'unknown_planned_refs',
+        'ambiguous_planned_refs', 'inconsistent_planned_refs'}.
+
+    Raises:
+        PromptParseError — structure, a bound, a last name.
+    """
+    _check_structure_v3(parsed)
+    _refuse_last_names(parsed, last_names)
+
+    plan = copy.deepcopy(parsed)
+    counts = {
+        'unknown_refs': [], 'ambiguous_refs': [],
+        'unknown_planned_refs': [], 'ambiguous_planned_refs': [], 'inconsistent_planned_refs': [],
+    }
+    for key in _REF_LISTS:
+        plan[key] = _resolved(plan[key], people, counts)
+    close = plan['objective']['close']
+    close['planned'] = _resolved_planned(close['planned'], planned_activities, counts)
+    order = {serves: rank for rank, serves in enumerate(PREP_CALL_DISCOVERY_SERVES)}
+    plan['discovery'] = sorted(plan['discovery'], key=lambda q: order[q['serves']])
     if not has_campaign:
         plan['campaign_diagnostic'] = None
     return plan, counts
@@ -169,6 +235,30 @@ def _resolved(entries, people, counts):
     return kept
 
 
+def _resolved_planned(entries, planned_activities, counts):
+    """Keep the close's entries tied to the agenda without guessing: a
+    CONFIRM designates ONE activity of the pack, once; a SCHEDULE none."""
+    by_ref = planned_activity_refs(planned_activities)
+    confirmed = []
+    kept = []
+    for entry in entries:
+        ref = entry['activity']
+        if entry['action'] != PREP_CALL_CLOSE_CONFIRM:
+            if ref is not None:
+                counts['inconsistent_planned_refs'].append(ref)
+                continue
+            kept.append({**entry, 'activity_id': None})
+            continue
+        if ref not in by_ref:
+            counts['unknown_planned_refs'].append(ref)
+            continue
+        confirmed.append(ref)
+        kept.append({**entry, 'activity_id': by_ref[ref]['id']})
+    repeated = {ref for ref in confirmed if confirmed.count(ref) > 1}
+    counts['ambiguous_planned_refs'].extend(ref for ref in confirmed if ref in repeated)
+    return [entry for entry in kept if entry['activity'] not in repeated]
+
+
 def _strings(value):
     if isinstance(value, str):
         yield value
@@ -206,14 +296,7 @@ def _check_structure(parsed):
     if not isinstance(parsed.get('context'), str) or not parsed['context'].strip():
         raise PromptParseError('Missing or invalid "context" (expected text).')
 
-    plans = _require_list(_require_obj(parsed, 'objective'), 'plans', 'objective.')
-    labels = [p.get('label') if isinstance(p, dict) else None for p in plans]
-    if not plans or labels != list(PREP_CALL_PLAN_LABELS[:len(plans)]):
-        raise PromptParseError(
-            f'Invalid "objective.plans": 1 to {len(PREP_CALL_PLAN_LABELS)} plans, '
-            f'labelled {" / ".join(PREP_CALL_PLAN_LABELS)} in that order.'
-        )
-    for plan in plans:
+    for plan in _check_plans(_require_obj(parsed, 'objective')):
         _require_str(plan, 'goal', 'objective.plans.')
         _require_str(plan, 'success_criteria', 'objective.plans.')
 
@@ -240,6 +323,45 @@ def _check_structure(parsed):
         _require_str(reading, 'reading', f'discovery.conviction.{axis}.')
         _require_str(reading, 'question', f'discovery.conviction.{axis}.')
 
+    closing = _require_obj(parsed, 'closing')
+    for key in _CLOSING_KEYS:
+        _require_str(closing, key, 'closing.')
+
+    _check_unchanged_sections(parsed)
+
+
+def _require_enum(container, key, values, where):
+    if container.get(key) not in values:
+        raise PromptParseError(f'Invalid "{where}{key}" (one of {" / ".join(values)}).')
+
+
+def _require_entries(container, key, keys, where='', bound=None):
+    """A list of objects carrying `keys` as text, at most `bound` entries."""
+    entries = _require_list(container, key, where)
+    if bound is not None and len(entries) > bound:
+        raise PromptParseError(f'Invalid "{where}{key}": at most {bound} entries.')
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise PromptParseError(f'Invalid "{where}{key}" entry.')
+        for field in keys:
+            _require_str(entry, field, f'{where}{key}.')
+    return entries
+
+
+def _check_plans(objective):
+    plans = _require_list(objective, 'plans', 'objective.')
+    labels = [p.get('label') if isinstance(p, dict) else None for p in plans]
+    if not plans or labels != list(PREP_CALL_PLAN_LABELS[:len(plans)]):
+        raise PromptParseError(
+            f'Invalid "objective.plans": 1 to {len(PREP_CALL_PLAN_LABELS)} plans, '
+            f'labelled {" / ".join(PREP_CALL_PLAN_LABELS)} in that order.'
+        )
+    return plans
+
+
+def _check_unchanged_sections(parsed):
+    """argumentation / product_pitch / participants / campaign_diagnostic —
+    the v2 sections, kept as is in v3 (the v2 checks)."""
     for target in _require_list(parsed, 'argumentation'):
         if not isinstance(target, dict) or not isinstance(target.get('ref'), str):
             raise PromptParseError('Invalid "argumentation" entry (expected {ref, arguments}).')
@@ -254,21 +376,8 @@ def _check_structure(parsed):
             for key in _ARGUMENT_KEYS:
                 _require_str(argument, key, 'argumentation.arguments.')
 
-    closing = _require_obj(parsed, 'closing')
-    for key in _CLOSING_KEYS:
-        _require_str(closing, key, 'closing.')
-
-    for pitch in _require_list(parsed, 'product_pitch'):
-        if not isinstance(pitch, dict):
-            raise PromptParseError('Invalid "product_pitch" entry.')
-        _require_str(pitch, 'product', 'product_pitch.')
-        _require_str(pitch, 'pitch', 'product_pitch.')
-
-    for person in _require_list(parsed, 'participants'):
-        if not isinstance(person, dict):
-            raise PromptParseError('Invalid "participants" entry.')
-        _require_str(person, 'ref', 'participants.')
-        _require_str(person, 'angle', 'participants.')
+    _require_entries(parsed, 'product_pitch', ('product', 'pitch'))
+    _require_entries(parsed, 'participants', ('ref', 'angle'))
 
     if 'campaign_diagnostic' not in parsed:
         raise PromptParseError('Missing "campaign_diagnostic" (an object or null).')
@@ -278,3 +387,47 @@ def _check_structure(parsed):
             raise PromptParseError('Invalid "campaign_diagnostic" (an object or null).')
         _require_str(diagnostic, 'reading', 'campaign_diagnostic.')
         _require_str(diagnostic, 'next_move', 'campaign_diagnostic.')
+
+
+def _check_structure_v3(parsed):
+    if not isinstance(parsed, dict):
+        raise PromptParseError('The Game Plan must be a JSON object.')
+
+    context = _require_obj(parsed, 'context')
+    for key in _CONTEXT_V3_KEYS:
+        _require_str(context, key, 'context.')
+
+    objective = _require_obj(parsed, 'objective')
+    for plan in _check_plans(objective):
+        _require_str(plan, 'goal', 'objective.plans.')
+        _require_str(plan, 'success', 'objective.plans.')
+    for item in _require_entries(objective, 'bring_back', ('item',), 'objective.'):
+        _require_enum(item, 'kind', PREP_CALL_BRING_BACK_KINDS, 'objective.bring_back.')
+    close = objective.get('close')
+    if not isinstance(close, dict):
+        raise PromptParseError('Missing or invalid "objective.close" (expected object).')
+    _require_str(close, 'agreement', 'objective.close.')
+    planned = _require_entries(
+        close, 'planned', ('line',), 'objective.close.', bound=PREP_CALL_CLOSE_PLANNED_MAX,
+    )
+    for entry in planned:
+        _require_enum(entry, 'action', PREP_CALL_CLOSE_ACTIONS, 'objective.close.planned.')
+        if entry.get('activity') is not None and not isinstance(entry['activity'], str):
+            raise PromptParseError('Invalid "objective.close.planned.activity" (a ref or null).')
+        if 'activity' not in entry:
+            raise PromptParseError('Missing "objective.close.planned.activity" (a ref or null).')
+
+    _require_entries(parsed, 'expectations', ('point', 'how', 'why'), bound=PREP_CALL_EXPECTATIONS_MAX)
+
+    opening = _require_obj(parsed, 'opening')
+    for key in _OPENING_V3_KEYS:
+        _require_str(opening, key, 'opening.')
+
+    questions = _require_entries(
+        parsed, 'discovery', ('info', 'question', 'basis'), bound=PREP_CALL_DISCOVERY_MAX,
+    )
+    for question in questions:
+        _require_enum(question, 'kind', PREP_CALL_DISCOVERY_KINDS, 'discovery.')
+        _require_enum(question, 'serves', PREP_CALL_DISCOVERY_SERVES, 'discovery.')
+
+    _check_unchanged_sections(parsed)
