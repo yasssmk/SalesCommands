@@ -10,11 +10,15 @@
  * Runs a single LLM call to produce the Game Plan (a plan, or the AI
  * messages of an email / a LinkedIn message). Returns a PrepCallSnapshot.
  *
- * Return value:
- *   { success: true, data: { run, snapshot } }   → pipeline succeeded
- *   { success: true, code, data }                → an INFO (a business rule:
- *                                                  GAME_PLAN_INFO_CODES), nothing run
- *   { success: false, error, status, response }   → generic error
+ * The run is a long run (homogenisation T1): api/_longRun.js
+ * runLongOperation — a deterministic key, the operation polled after a 202
+ * or a client timeout — and its state shared by hooks/useLongRun.js.
+ *
+ * Return value (runPrepCall): a long-run result
+ *   { status: 'succeeded', data: { run, snapshot } }
+ *   { status: 'info', code, data }     → a business rule (GAME_PLAN_INFO_CODES)
+ *   { status: 'failed', error, httpStatus }
+ *   { status: 'still_running' }        → the polling window is over
  */
 
 import useSWR from "swr";
@@ -22,8 +26,9 @@ import { useMemo } from "react";
 import { format, parseISO } from "date-fns";
 import { useAuth } from "hooks/useAuth";
 import { api } from "utils/axiosClient";
-import { tenantKey, revalidateMultiple } from "api/_swr";
+import { tenantKey } from "api/_swr";
 import { isValidUUID } from "utils/validators";
+import { LONG_RUN_STATUS, runLongOperation } from "api/_longRun";
 
 // ==============================|| GAME PLAN — UI CONSTANTS ||============================== //
 
@@ -58,6 +63,10 @@ export const GAME_PLAN_LABELS = {
   GENERATING: "Generating…",
   REGENERATE: "Regenerate",
   REGENERATING: "Regenerating…",
+  // T1 — the wait of a generation (a 202, a client timeout): not an error.
+  RUNNING: "Generating your Game Plan… this can take up to a minute",
+  // T1 — the polling window over, the server still working: an INFO.
+  STILL_RUNNING: "Still running: your Game Plan will appear here once it is ready.",
   PLAN_GENERATED: "Game Plan generated",
   MESSAGE_GENERATED: "Messages generated",
   GENERATE_FAILED: "Failed to generate the Game Plan",
@@ -220,59 +229,64 @@ const endpoints = {
 // ==============================|| MUTATION ||============================== //
 
 /**
- * Run prep-call brief pipeline on an activity.
+ * The run key of an activity's Game Plan (hooks/useLongRun.js).
+ * @param {string} activityId
+ * @returns {string|null}
+ */
+export function gamePlanRunKey(activityId) {
+  return activityId ? `game-plan:${activityId}` : null;
+}
+
+/**
+ * The stable form of the languages chosen for an AI message (G11), part of
+ * the key: sorted by recipient, so the same choice gives the same key.
+ */
+function languageOverridesKey(languageOverrides) {
+  return JSON.stringify(
+    [...languageOverrides]
+      .map(({ ref, language }) => [ref, language])
+      .sort(([a], [b]) => String(a).localeCompare(String(b))),
+  );
+}
+
+/**
+ * Generate the Game Plan of an activity — a long run (api/_longRun.js).
  *
- * Triggers POST /module-ai-pipelines/prep-call/run/ with bulk profile
- * (18s timeout). The backend performs a single LLM call and persists a
- * PrepCallSnapshot atomically.
- *
- * On any outcome (success or error), snapshot caches are revalidated so
- * that a server-side snapshot created before a client timeout is picked up.
+ * POST /module-ai-pipelines/prep-call/run/ (bulk profile). The key is
+ * deterministic (homogenisation T1): the activity, the id of its last Game
+ * Plan and the languages chosen (if any) — a double click, a re-click during
+ * the run are ONE generation; a new Game Plan written changes the key, so
+ * the next generation is a new one. After a 202 or a client timeout the
+ * operation is polled; the snapshot caches are revalidated on every outcome.
  *
  * No contact is sent (sprint 2 Game Plan, S2 / U2): the people come from the
  * activity itself, server side.
  *
  * @param {string} activityId - UUID of the Activity.
- * @returns {Promise<Object>} { success, data } | { success, code, data } | { success, error, status, response }
+ * @param {Object} [opts]
+ * @param {string|null} [opts.previousSnapshotId] - the last Game Plan's id.
+ * @param {Array<{ref: string, language: string}>} [opts.languageOverrides]
+ * @returns {Promise<Object>} a long-run result (module docstring).
  */
-export async function runPrepCall(activityId) {
+export async function runPrepCall(activityId, { previousSnapshotId = null, languageOverrides = null } = {}) {
   if (!activityId || !isValidUUID(activityId)) {
-    return {
-      success: false,
-      error: "Invalid activity ID format",
-      status: 0,
-    };
+    return { status: LONG_RUN_STATUS.FAILED, error: "Invalid activity ID format", httpStatus: 0 };
   }
 
-  const snapshotPrefix = `/module-ai-pipelines/prep-call/by-activity/${activityId}/`;
-
-  let result;
-  try {
-    result = await api.post(
-      endpoints.prepCallRun,
-      { activity_id: activityId },
-      { profile: "bulk" },
-    );
-  } finally {
-    revalidateMultiple([snapshotPrefix]);
+  const body = { activity_id: activityId };
+  const keyParts = [activityId, previousSnapshotId ?? ""];
+  if (languageOverrides?.length) {
+    body.language_overrides = languageOverrides;
+    keyParts.push(languageOverridesKey(languageOverrides));
   }
 
-  if (result.success) {
-    const body = result.data || {};
-    // U2 — an INFO (a business rule, 200): its code, never a « generated ».
-    if (Object.values(GAME_PLAN_INFO_CODES).includes(body.code)) {
-      return { success: true, code: body.code, data: body.data || null };
-    }
-    const data = result.data?.data || result.data;
-    return { success: true, data };
-  }
-
-  return {
-    success: false,
-    error: result.error,
-    status: result.status || 0,
-    response: result.response || null,
-  };
+  return runLongOperation({
+    url: endpoints.prepCallRun,
+    body,
+    keyParts,
+    infoCodes: Object.values(GAME_PLAN_INFO_CODES),
+    revalidate: [endpoints.prepCallByActivity(activityId)],
+  });
 }
 
 // ==============================|| SWR HOOKS ||============================== //

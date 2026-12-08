@@ -210,8 +210,10 @@ describe("U2 — the API module", () => {
 
     await runPrepCall(ID);
 
+    // T1: the config carries the deterministic Idempotency-Key too.
     expect(api.post).toHaveBeenCalledWith(
-      "/module-ai-pipelines/prep-call/run/", { activity_id: ID }, { profile: "bulk" },
+      "/module-ai-pipelines/prep-call/run/", { activity_id: ID },
+      expect.objectContaining({ profile: "bulk" }),
     );
     expect(runPrepCall.length).toBe(1);
   });

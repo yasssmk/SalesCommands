@@ -36,6 +36,7 @@
 import { api } from "utils/axiosClient";
 import { revalidateMultiple } from "api/_swr";
 import { pollOperationStatus } from "utils/pollOperationStatus";
+import { computeIdempotencyKey } from "api/_longRun";
 import { isValidUUID } from "utils/validators";
 import { SIGNAL_LIST_ENDPOINTS } from "api/signals/signals";
 import { AGGREGATED_URL } from "api/signals/aggregatedSignals";
@@ -133,26 +134,11 @@ async function postWithRetry(url, body, config) {
 
 // ==============================|| HELPERS ||============================== //
 
-/**
- * Compute a deterministic Idempotency-Key for an (activity, curatedTranscript) pair.
- *
- * Convention R4 (T4 strategy = deterministic). Same curated content → same key
- * → backend replays cached response within Redis TTL without re-running.
- * Exported for the deal health (sha256(cycleId::latestSnapshotId), step 6 of
- * sprint « Deal health v2 » — api/aiPipelines/dealHealth.js).
- *
- * @param {string} activityId
- * @param {string} trimmedTranscript - The curated transcript (post-modal edit).
- * @returns {Promise<string>} 64-char hex SHA-256 string.
- */
-export async function computeIdempotencyKey(activityId, trimmedTranscript) {
-  const text = `${activityId}::${trimmedTranscript}`;
-  const encoder = new TextEncoder();
-  const data = encoder.encode(text);
-  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
-}
+// The deterministic Idempotency-Key (convention R4) — sha256(activityId ::
+// curatedTranscript): the long-run mechanism's (api/_longRun.js, homogenisation
+// T1 — moved there unchanged; two parts give the same key). Re-exported for
+// its former importers (api/aiPipelines/dealHealth.js).
+export { computeIdempotencyKey };
 
 /**
  * Map a poll result into the unified extraction return shape.

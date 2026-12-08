@@ -8,7 +8,6 @@ import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
 
 // Icons
 import { BulbOutlined } from '@ant-design/icons';
@@ -22,13 +21,14 @@ import { GAME_PLAN_LABELS, GAME_PLAN_STATE_ICON } from 'api/aiPipelines/prepCall
 // Sprint 2 Game Plan, U2 — no Game Plan yet. The generate button only when
 // the activity allows it (canGenerate); otherwise the reason as an INFO (the
 // theme's info Alert — a business rule, never red). Red is for a technical
-// error of the generation only (`error`).
+// error of the generation only — shown by GamePlanRunStatus since the
+// homogenisation T1 (the tab's run state, gamePlan/GamePlanRunStatus.jsx).
 // U3 — the shared EmptyState (components/display/EmptyState.jsx:19), the
 // rendering of U1: the icon at theme.iconSizes.display (48 px), in the theme's
 // muted token; the title in h5.
 
 export default function PrepCallEmptyState({
-  title, isMessage = false, onGenerate, isGenerating, canGenerate = true, blockedMessage, error,
+  title, isMessage = false, onGenerate, isGenerating, canGenerate = true, blockedMessage,
 }) {
   return (
     <EmptyState
@@ -40,11 +40,6 @@ export default function PrepCallEmptyState({
       maxWidth={GAME_PLAN_STATE_ICON.MAX_WIDTH}
       action={
         <Stack spacing={2} alignItems="center">
-          {error && (
-            <Typography variant="body2" color="error">
-              {error}
-            </Typography>
-          )}
           {canGenerate ? (
             <Button
               variant="contained"
@@ -75,6 +70,4 @@ PrepCallEmptyState.propTypes = {
   canGenerate: PropTypes.bool,
   /** Why not — an INFO text. */
   blockedMessage: PropTypes.string,
-  /** A technical error of the generation (red). */
-  error: PropTypes.string,
 };

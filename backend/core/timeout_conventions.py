@@ -83,7 +83,9 @@ R2 - SLA CHAIN (rewritten by the homogenisation T0, after the A4 measure):
 
 R3 - POLLING FALLBACK (T2+):
     Frontend NEVER does a simple try/catch on a POST T2+. Required
-    pattern: try -> handleBulkTimeout on isTimeout -> poll /ops/{key}/.
+    pattern: try -> on a 202 or isTimeout -> poll
+    /core/operations/{key}/status/ (the long runs: frontend
+    api/_longRun.js runLongOperation, homogenisation T1).
     A network drop without polling = result lost = user retries =
     3rd-party double-spend.
 
@@ -152,12 +154,13 @@ IDEMPOTENCY_STRATEGY_DETERMINISTIC = 'deterministic'  # client-computed hash of 
 # POLLING
 # ============================================================================
 # What the server tells a polling client: the poll_url of a 202 and its
-# Retry-After (core/idempotent_run.py). The client-side windows differ per
-# caller (FRONTEND_POLL_* below, the front's actual values) — the
-# homogenisation T1 gives them ONE config. POLLING_MAX_ATTEMPTS x
-# POLLING_INTERVAL_SECONDS is the deal health's window (~3 min).
+# Retry-After (core/idempotent_run.py; the extraction's copy,
+# activity_extraction_view.py). Homogenisation T1: the AI views' poll_url is
+# the endpoint the front polls (core/urls.py — OperationStatusView), no longer
+# /ops/{key}/ (the ops app's own route, kept for its own callers). The
+# client-side window of a long run is FRONTEND_POLL_LONG_RUN below.
 
-POLLING_ENDPOINT_PATTERN     = '/ops/{key}/'  # GET endpoint, see backend/ops/urls.py
+POLLING_ENDPOINT_PATTERN     = '/core/operations/{key}/status/'
 POLLING_MAX_ATTEMPTS         = 36              # ~3 minutes at 5-second interval
 POLLING_INTERVAL_SECONDS     = 5
 
@@ -238,6 +241,20 @@ FRONTEND_POLL_DEFAULT = {'max_attempts': 6, 'base_delay_ms': 1000, 'max_delay_ms
 # frontend/src/api/aiPipelines/dealHealth.js DEAL_HEALTH_POLL_CONFIG — the
 # deal health polls its latest snapshot: 36 x 5 s, ~3 min.
 FRONTEND_POLL_DEAL_HEALTH = {'interval_ms': 5000, 'max_attempts': 36}
+# frontend/src/api/_longRun.js LONG_RUN_POLL_CONFIG — THE long run's window
+# (homogenisation T1: the Game Plan; the deal health and the extraction move
+# onto it with T2 / T3): delays 2 s, 4 s, then 5 s — 2 + 4 + 64 x 5 = 326 s.
+# Sized on the server's worst case (LONG_RUN_SERVER_WORST_CASE_SECONDS),
+# within the operation's Redis life (IDEMPOTENCY_REDIS_TTL_SECONDS).
+FRONTEND_POLL_LONG_RUN = {
+    'max_attempts': 66, 'base_delay_ms': 2000, 'max_delay_ms': 5000, 'exponential_factor': 2,
+}
+
+# The server's worst case of a long run: a Game Plan / a deal health call
+# times out at DEAL_HEALTH_TIMEOUT_S (150 s) and _call_llm retries it once on
+# a parse failure (pipelines/base.py): 2 x 150 s. The extraction is budgeted
+# below it (its timeout_s 90 entries, app_modules/ai_pipelines/config.py).
+LONG_RUN_SERVER_WORST_CASE_SECONDS = 2 * 150
 # frontend/src/api/aiPipelines/activityExtraction.js EXTRACTION_POLL_CONFIG —
 # the extraction polls its operation: 2 s x2, capped at 15 s: ~2.5 min.
 FRONTEND_POLL_EXTRACTION = {'max_attempts': 12, 'base_delay_ms': 2000, 'max_delay_ms': 15000}

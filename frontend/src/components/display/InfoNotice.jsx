@@ -11,6 +11,8 @@
 // a 0.25 spacing top offset aligning it on the first text line. The two former
 // hard-coded values (16, 2) now come from the theme tokens of the same value.
 // Information, never an error: no error / red tone (UX_UI_Guidelines.md).
+// Homogenisation T1: an optional `icon` replaces the ⓘ — the wait of a long
+// run (a progress indicator), same block, same tone.
 
 "use client";
 
@@ -24,8 +26,9 @@ import Typography from "@mui/material/Typography";
 // Icons
 import InfoCircleOutlined from "@ant-design/icons/InfoCircleOutlined";
 
-export default function InfoNotice({ children, ...other }) {
+export default function InfoNotice({ children, icon = null, ...other }) {
   const theme = useTheme();
+  const iconSx = { fontSize: theme.iconSizes.md, marginTop: theme.spacing(0.25), flexShrink: 0 };
   return (
     <Stack
       direction="row"
@@ -38,9 +41,7 @@ export default function InfoNotice({ children, ...other }) {
       }}
       {...other}
     >
-      <InfoCircleOutlined
-        style={{ fontSize: theme.iconSizes.md, marginTop: theme.spacing(0.25), flexShrink: 0 }}
-      />
+      {icon || <InfoCircleOutlined style={iconSx} />}
       <Typography variant="body2">{children}</Typography>
     </Stack>
   );
@@ -49,4 +50,6 @@ export default function InfoNotice({ children, ...other }) {
 InfoNotice.propTypes = {
   /** The notice text. */
   children: PropTypes.node.isRequired,
+  /** Replaces the ⓘ icon (e.g. a progress indicator). */
+  icon: PropTypes.node,
 };
