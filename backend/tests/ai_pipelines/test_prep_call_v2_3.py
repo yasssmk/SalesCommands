@@ -25,7 +25,12 @@ from app_modules.activities.constants import ActivityType
 from app_modules.activities.models import Activity
 from app_modules.ai_pipelines.constants import PREP_CALL_LINE_MAX_WORDS
 from app_modules.ai_pipelines.models import AIPipelineRun
-from app_modules.ai_pipelines.prompts.prep_call import outline_v2_1, system_v2_1, system_v2_2, system_v2_3
+from app_modules.ai_pipelines.prompts.prep_call import (
+    PREP_CALL_GAME_PLAN_V3_SCHEMA,
+    system_v2_1,
+    system_v2_2,
+    system_v2_3,
+)
 from app_modules.ai_pipelines.services.prep_call import rhetoric_guide as guide
 
 from tests.ai_pipelines.test_prep_call_activity_roster import _contact
@@ -63,7 +68,7 @@ def _assert_the_frame_and_plain_language(system):
     assert 'HOW YOU CONVINCE:' not in system                           # v2's block, replaced
 
 
-def test_the_plan_reasons_with_the_frame_and_keeps_every_v2_2_rule(
+def test_the_plan_reasons_with_the_frame_and_keeps_the_v2_2_rules(
     authed_api_a, account, user_a, patch_active_provider,
 ):
     patch_active_provider.replies['prep_call'] = json.dumps(_VALID_BRIEF)
@@ -73,12 +78,17 @@ def test_the_plan_reasons_with_the_frame_and_keeps_every_v2_2_rule(
     [call] = patch_active_provider.calls_for('prep_call')
     system = call['system']
     _assert_the_frame_and_plain_language(system)
-    for rule in system_v2_2._PLAN_RULES:                              # v2.2 kept, rule by rule
-        assert rule in system
-    assert guide.readability_rule(PREP_CALL_LINE_MAX_WORDS) in system
+    # The plan runs on v3 since refonte v3 R3 (system_v3, on this v2.3 frame):
+    # every v2.2 rule kept, except the next-step and readability rules,
+    # replaced by the close of B2 and v3's one-line rule.
+    replaced = {guide.NEXT_STEP_RULE: guide.CLOSE_RULE_V3,
+                guide.readability_rule(PREP_CALL_LINE_MAX_WORDS): guide.readability_rule_v3(PREP_CALL_LINE_MAX_WORDS)}
+    for rule in system_v2_2._PLAN_RULES:
+        assert replaced.get(rule, rule) in system
+    assert guide.NEXT_STEP_RULE not in system
     assert system_v2_1.SLOT_RULE in system
-    assert call['extra']['response_schema'] == outline_v2_1.PREP_CALL_OUTLINE_SCHEMA   # schema unchanged
-    assert run.prompt_versions == {'system': 'v2.3', 'context': 'v2', 'outline': 'v2.1'}
+    assert call['extra']['response_schema'] == PREP_CALL_GAME_PLAN_V3_SCHEMA
+    assert run.prompt_versions == {'system': 'v3', 'context': 'v3', 'outline': 'v3'}
 
 
 def test_the_message_reasons_with_the_same_frame(authed_api_a, account, user_a, patch_active_provider):

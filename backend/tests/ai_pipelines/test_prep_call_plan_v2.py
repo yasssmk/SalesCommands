@@ -52,38 +52,22 @@ pytestmark = pytest.mark.django_db
 
 RUN_URL = '/module-ai-pipelines/prep-call/run/'
 
-# A valid Game Plan v2 — the participants' refs are filled per scene.
-_PLAN = {
-    'context': 'Business case review with the finance team.',
-    'objective': {'plans': [
-        {'label': 'A', 'goal': 'Validate the business case.',
-         'success_criteria': 'They agree on the figures to present.'},
-        {'label': 'B', 'goal': 'Learn who signs.', 'success_criteria': 'The signer is named.'},
-    ]},
-    'client_expectations': ['A clear view of the month-end close.'],
-    'opening': {
-        'objective': 'Agree on the business case.', 'time': 'Ask for 45 minutes.',
-        'client_agenda': 'Ask what they need to decide.', 'our_agenda': 'The close, then the case.',
-        'expected_outcome': 'A date to present it to the board.',
-    },
-    'discovery': {
-        'missing_info': [{'item': 'The signer', 'question': 'Who signs this?'}],
-        'conviction': {
-            'needs_and_urgency': {'reading': 'The close takes ten days.',
-                                  'question': 'What does a late close cost you?'},
-            'credibility': {'reading': 'Unknown.', 'question': 'What proof do you need?'},
-            'fit_and_value': {'reading': 'Unknown.', 'question': 'Which step hurts most?'},
-        },
-    },
-    'argumentation': [],
-    'closing': {
-        'next_step': 'Present the case to the board.', 'with_whom': 'Marc.',
-        'when': 'Two dates next week.', 'keep_control': 'Send the invitation today.',
-    },
-    'product_pitch': [],
-    'participants': [],
-    'campaign_diagnostic': None,
-}
+# A valid Game Plan — v3 since refonte v3 R3 (the pipeline no longer accepts
+# a v2 answer): the shared one; the participants' refs are filled per scene.
+# What this file holds of G10 (refs, last names, campaign_diagnostic, the
+# posture, one deal-health read) still holds in v3.
+from tests.ai_pipelines.test_prep_call_not_an_analysis import _V2_BRIEF  # noqa: E402
+from tests.ai_pipelines.test_prep_call_not_an_analysis import _VALID_BRIEF as _PLAN  # noqa: E402
+
+
+def _persisted(answer):
+    """What validate_plan_v3 writes of a valid answer: each planned entry
+    with its activity_id (None for a SCHEDULE)."""
+    plan = copy.deepcopy(answer)
+    plan['objective']['close']['planned'] = [
+        {**entry, 'activity_id': None} for entry in plan['objective']['close']['planned']
+    ]
+    return plan
 
 
 def _answer(**overrides):
@@ -123,12 +107,13 @@ def test_the_plan_schema_is_sent_as_the_response_schema(authed_api_a, scene, pat
     sent = call['extra'].get('response_schema')
     assert sent is not None, call['extra']                 # before G10: none was sent
     assert resp.status_code == 201, resp.content
-    from app_modules.ai_pipelines.prompts.prep_call import PREP_CALL_OUTLINE_SCHEMA
-    assert sent == PREP_CALL_OUTLINE_SCHEMA
-    schema = PREP_CALL_OUTLINE_SCHEMA['schema']
+    # v3 since refonte v3 R3 (was PREP_CALL_OUTLINE_SCHEMA, G10).
+    from app_modules.ai_pipelines.prompts.prep_call import PREP_CALL_GAME_PLAN_V3_SCHEMA
+    assert sent == PREP_CALL_GAME_PLAN_V3_SCHEMA
+    schema = PREP_CALL_GAME_PLAN_V3_SCHEMA['schema']
     assert set(schema['required']) == {
-        'context', 'objective', 'client_expectations', 'opening', 'discovery',
-        'argumentation', 'closing', 'product_pitch', 'participants', 'campaign_diagnostic',
+        'context', 'campaign_diagnostic', 'objective', 'expectations', 'opening', 'discovery',
+        'argumentation', 'participants', 'product_pitch',
     }
     assert 'nature' not in json.dumps(schema)          # the ETHOS nature is gone
 
@@ -143,7 +128,7 @@ def test_a_rhetoric_label_is_no_longer_refused(authed_api_a, scene, patch_active
     INTERNAL frame — the evaluation measures they do not show in the output;
     the server no longer refuses them (renamed from
     test_a_rhetoric_label_is_refused)."""
-    answer = _answer(context=f'Lead with {label}: their own story first.')
+    answer = _answer(context={**_PLAN['context'], 'deal_stake': f'Lead with {label}: their own story first.'})
 
     run = _post(authed_api_a, scene['meeting'], patch_active_provider, answer)
 
@@ -155,7 +140,8 @@ def test_a_rhetoric_label_is_no_longer_refused(authed_api_a, scene, patch_active
 def test_a_last_name_is_refused(authed_api_a, scene, patch_active_provider, name):
     """Dupont / Durand: the participants' contacts; Martin: Lea Martin, a
     stakeholder without contact — whatever the case."""
-    answer = _answer(closing={**_PLAN['closing'], 'with_whom': f'Marc {name}.'})
+    answer = _answer(objective={**_PLAN['objective'], 'close': {
+        **_PLAN['objective']['close'], 'agreement': f'Get Marc {name} to agree.'}})
 
     run = _post(authed_api_a, scene['meeting'], patch_active_provider, answer, status=502)
 
@@ -196,14 +182,16 @@ def test_a_ref_outside_the_roster_is_dropped(authed_api_a, scene, patch_active_p
     [sub_call] = run.sub_calls
     assert sub_call['persist_counts'] == {
         'unknown_refs': ['Bill', 'Marc', 'Zoe'], 'ambiguous_refs': [lea, lea],
+        # v3 (R3): the close's planned activities — none dropped here.
+        'unknown_planned_refs': [], 'ambiguous_planned_refs': [], 'inconsistent_planned_refs': [],
     }
 
 
 # =============================================================================
-# REPRO 4 — a valid plan is persisted in schema_version 2 with its DH trace
+# REPRO 4 — a valid plan is persisted (schema_version 3 since R3) with its DH trace
 # =============================================================================
 
-def test_a_valid_plan_is_persisted_in_schema_v2_with_its_deal_health_trace(
+def test_a_valid_plan_is_persisted_with_its_deal_health_trace(
     authed_api_a, scene, patch_active_provider, user_a,
 ):
     meeting = scene['meeting']
@@ -216,11 +204,11 @@ def test_a_valid_plan_is_persisted_in_schema_v2_with_its_deal_health_trace(
     run = _post(authed_api_a, meeting, patch_active_provider, answer)
 
     assert run.status == AIPipelineStatus.SUCCESS, run.error_message
-    assert run.prompt_versions == {'system': 'v2.3', 'context': 'v2', 'outline': 'v2.1'}
+    assert run.prompt_versions == {'system': 'v3', 'context': 'v3', 'outline': 'v3'}
     snapshot = _snapshot_of(meeting)
-    assert snapshot.schema_version == 2
+    assert snapshot.schema_version == 3
     assert snapshot.brief_mode is None
-    assert snapshot.brief == answer
+    assert snapshot.brief == _persisted(answer)
     assert snapshot.deal_health_snapshot_id == dh.id
     assert snapshot.deal_health_schema_version == dh.schema_version
 
@@ -251,10 +239,10 @@ def test_campaign_diagnostic_is_kept_for_a_campaign_activity_outside_a_cycle(
 
 
 # =============================================================================
-# THE PROMPT v2 — posture, rules, no brief mode, no classical label
+# THE PROMPT — the v2 posture and rules (kept in v3), no brief mode, no classical label
 # =============================================================================
 
-def test_the_prompt_is_the_v2(authed_api_a, scene, patch_active_provider):
+def test_the_prompt_keeps_the_v2_posture(authed_api_a, scene, patch_active_provider):
     from app_modules.ai_pipelines.prompts.output_language import OUTPUT_LANGUAGE_RULE
 
     _post(authed_api_a, scene['meeting'], patch_active_provider, _answer())
@@ -319,6 +307,13 @@ def test_the_mode_resolver_is_gone():
 # THE BOUNDS — validate_plan
 # =============================================================================
 
+def _v2_answer(**overrides):
+    """A Game Plan v2 answer — validate_plan reads v2 (the v2 snapshots)."""
+    answer = copy.deepcopy(_V2_BRIEF)
+    answer.update(copy.deepcopy(overrides))
+    return answer
+
+
 def _validate(answer):
     from app_modules.ai_pipelines.services.prep_call.plan_validator import validate_plan
     return validate_plan(answer, people=None, last_names=frozenset(), has_campaign=False)
@@ -329,12 +324,17 @@ def test_the_plans_are_a_b_c_in_order_three_at_most(labels):
     from app_modules.ai_pipelines.prompts.base import PromptParseError
     plans = [{'label': x, 'goal': 'g', 'success_criteria': 's'} for x in labels]
     with pytest.raises(PromptParseError):
-        _validate(_answer(objective={'plans': plans}))
+        _validate(_v2_answer(objective={'plans': plans}))
+
+
+def test_a_v2_answer_passes_as_is():
+    plan, counts = _validate(_v2_answer())
+    assert plan == _V2_BRIEF and counts == {'unknown_refs': [], 'ambiguous_refs': []}
 
 
 def test_three_plans_pass():
     plans = [{'label': x, 'goal': 'g', 'success_criteria': 's'} for x in 'ABC']
-    plan, _counts = _validate(_answer(objective={'plans': plans}))
+    plan, _counts = _validate(_v2_answer(objective={'plans': plans}))
     assert [p['label'] for p in plan['objective']['plans']] == ['A', 'B', 'C']
 
 
@@ -342,9 +342,9 @@ def test_at_most_three_arguments_per_participant():
     from app_modules.ai_pipelines.prompts.base import PromptParseError
     argument = {'benefit': 'b', 'advantage': 'a', 'feature': 'f'}
     with pytest.raises(PromptParseError):
-        _validate(_answer(argumentation=[{'ref': 'Marc', 'arguments': [argument] * 4}]))
+        _validate(_v2_answer(argumentation=[{'ref': 'Marc', 'arguments': [argument] * 4}]))
 
 
 def test_without_a_roster_every_ref_is_dropped():
-    plan, counts = _validate(_answer(participants=[{'ref': 'Marc', 'angle': 'a'}]))
+    plan, counts = _validate(_v2_answer(participants=[{'ref': 'Marc', 'angle': 'a'}]))
     assert plan['participants'] == [] and counts['unknown_refs'] == ['Marc']

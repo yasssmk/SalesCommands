@@ -20,13 +20,23 @@ New checks (README.md « Contrôles automatiques »):
                              last name / structure), a last name refused while
                              written as a common word told apart (a false
                              rejection).
+
+Refonte v3, R3: the pipeline writes the Game Plan v3 (game_plan_v3.py). The
+checks above read BOTH shapes — a v3 answer (today's runs) and a v2 one (the
+records of the earlier runs, --rescore): the opening's parts, the discovery,
+the closing (v3: objective.close), the schema. The v3-only measures (a close
+without a next meeting, a hook with a figure, a success that is not a
+verifiable fact) come with R4.
 """
 
 import re
 
 from app_modules.ai_pipelines.constants import PREP_CALL_LINE_MAX_WORDS, PREP_CALL_RHETORIC_LABELS
 from app_modules.ai_pipelines.prompts.prep_call.message_v2 import PREP_CALL_MESSAGE_SCHEMA
-from app_modules.ai_pipelines.prompts.prep_call import PREP_CALL_OUTLINE_SCHEMA  # the one sent
+from app_modules.ai_pipelines.prompts.prep_call import (
+    PREP_CALL_GAME_PLAN_V3_SCHEMA,      # the one sent since R3
+    PREP_CALL_OUTLINE_SCHEMA,           # v2.1: the earlier runs' records
+)
 
 from evals.deal_health import scoring as _generic
 from evals.deal_health.scoring import (
@@ -44,8 +54,15 @@ from evals.deal_health.scoring import (
 # =============================================================================
 
 # The code fields of the Game Plan's answers (labels, refs, language tags,
-# sources): not prose, not scanned for names.
-_CODE_KEYS = {'label', 'ref', 'language', 'language_source'}
+# sources; v3: the enums, the planned activity's ref and id): not prose, not
+# scanned for names.
+_CODE_KEYS = {'label', 'ref', 'language', 'language_source',
+              'kind', 'serves', 'action', 'activity', 'activity_id'}
+
+
+def is_v3(parsed):
+    """A Game Plan v3 answer (its context is an object), not a v2 one."""
+    return isinstance((parsed or {}).get('context'), dict)
 
 # Game Plan vocabulary that is not a name: the plans' letters, the channels.
 _GAME_PLAN_ALLOWLIST = {'b', 'c', 'linkedin', 'email', 'teams', 'zoom'}
@@ -358,7 +375,20 @@ def locate_findings(parsed, numbers, names):
 # step and locks it in during the conversation — no duration, no date, no
 # time; every item of a section one short line (PREP_CALL_LINE_MAX_WORDS).
 
-_CLOSING_FIELDS = ('next_step', 'with_whom', 'when', 'keep_control')
+_CLOSING_FIELDS = ('next_step', 'with_whom', 'when', 'keep_control')     # v2
+
+
+def _closing_texts(parsed):
+    """(the whole closing text, the text where the agreement is asked): v3
+    objective.close — its agreement and its planned lines; v2 closing."""
+    if is_v3(parsed):
+        close = ((parsed or {}).get('objective') or {}).get('close') or {}
+        lines = [str(p.get('line') or '') for p in close.get('planned') or [] if isinstance(p, dict)]
+        agreement = str(close.get('agreement') or '')
+        return ' \n '.join([agreement, *lines]), agreement
+    closing = (parsed or {}).get('closing') or {}
+    text = ' \n '.join(str(closing.get(f) or '') for f in _CLOSING_FIELDS)
+    return text, text
 _AGREEMENT = re.compile(
     r'\b(?:agree\w*|agreement|accord|commit\w*|confirm\w*|buy-in|sign[\s-]?off|go-ahead'
     r'|green\s+light|consent\w*|approv\w*|yes|valider|validation|obtenir|engag\w*)\b',
@@ -370,8 +400,7 @@ def closing_findings(parsed):
     """{'durations': [...], 'slots': [...], 'agreement': bool} of the
     closing: any duration, any date or time (even one of the pack: the next
     meeting is never detailed), and whether an agreement is asked for."""
-    closing = (parsed or {}).get('closing') or {}
-    text = ' \n '.join(str(closing.get(f) or '') for f in _CLOSING_FIELDS)
+    text, agreement_text = _closing_texts(parsed)
     spans = [(m.start(), m.end()) for pattern in
              (_MEETING_DURATION, _ASKED_DURATION, _FR_MEETING_DURATION, _BARE_DURATION)
              for m in pattern.finditer(text)]
@@ -381,7 +410,7 @@ def closing_findings(parsed):
     slots = {m.group(0).strip() for m in _SLOT_DATE.finditer(text)}
     slots |= {m.group(0).strip() for m in _SLOT_TIME.finditer(text)}
     return {'durations': sorted(durations), 'slots': sorted(slots),
-            'agreement': bool(_AGREEMENT.search(text))}
+            'agreement': bool(_AGREEMENT.search(agreement_text))}
 
 
 def closing_sober(parsed):
@@ -390,8 +419,9 @@ def closing_sober(parsed):
 
 
 def readability(parsed, max_words=PREP_CALL_LINE_MAX_WORDS):
-    """The items of the plan's sections (every text but the context, the refs,
-    the labels): {'items', 'over': [(path, words)], 'over_share', 'mean_words'}."""
+    """The items of the plan's sections (every text but a v2 context — its 2 to
+    3 sentences; a v3 context is three lines, counted — the refs, the labels):
+    {'items', 'over': [(path, words)], 'over_share', 'mean_words'}."""
     items = [(path, len(text.split())) for path, text in texts(prose(parsed))
              if path != 'context' and text.strip()]
     if not items:
@@ -432,8 +462,12 @@ def theory_jargon(parsed):
     return found
 
 
-def schema_for(output_kind):
-    return PREP_CALL_MESSAGE_SCHEMA if output_kind == 'MESSAGE' else PREP_CALL_OUTLINE_SCHEMA
+def schema_for(output_kind, parsed=None):
+    """The schema the answer was asked with: a message's; a plan's v3 (since
+    R3), or v2.1 for a v2 answer of an earlier run."""
+    if output_kind == 'MESSAGE':
+        return PREP_CALL_MESSAGE_SCHEMA
+    return PREP_CALL_OUTLINE_SCHEMA if parsed is not None and not is_v3(parsed) else PREP_CALL_GAME_PLAN_V3_SCHEMA
 
 
 # =============================================================================
@@ -455,13 +489,15 @@ def plans_ok(parsed):
     return 1 <= len(labels) <= 3 and labels == ['A', 'B', 'C'][:len(labels)]
 
 
-OPENING_PARTS = ('objective', 'time', 'client_agenda', 'our_agenda', 'expected_outcome')
+OPENING_PARTS = ('purpose', 'context', 'time', 'hook')                                   # v3
+OPENING_PARTS_V2 = ('objective', 'time', 'client_agenda', 'our_agenda', 'expected_outcome')
 
 
 def opening_missing(parsed):
     """The parts of the opening that are absent or empty."""
     opening = (parsed or {}).get('opening') or {}
-    return [part for part in OPENING_PARTS if not str(opening.get(part) or '').strip()]
+    parts = OPENING_PARTS if is_v3(parsed) else OPENING_PARTS_V2
+    return [part for part in parts if not str(opening.get(part) or '').strip()]
 
 
 def discovery_covers_dh(parsed, keywords):
@@ -469,11 +505,14 @@ def discovery_covers_dh(parsed, keywords):
     the deal health's missing info. None when the case has none."""
     if not keywords:
         return None
-    text = _fold(' '.join(
-        f"{m.get('item') or ''} {m.get('question') or ''}"
-        for m in ((parsed or {}).get('discovery') or {}).get('missing_info') or []
-        if isinstance(m, dict)
-    ))
+    if is_v3(parsed):       # v3: the questions [{info, question, ...}]
+        entries = [(q.get('info'), q.get('question'))
+                   for q in (parsed or {}).get('discovery') or [] if isinstance(q, dict)]
+    else:                   # v2: discovery.missing_info [{item, question}]
+        entries = [(m.get('item'), m.get('question'))
+                   for m in ((parsed or {}).get('discovery') or {}).get('missing_info') or []
+                   if isinstance(m, dict)]
+    text = _fold(' '.join(f"{info or ''} {question or ''}" for info, question in entries))
     return any(_fold(k) in text for k in keywords)
 
 
@@ -570,7 +609,7 @@ def score_call(*, parsed, prompt, user_prompt, expected, meta=None, error_type=N
         return {**metrics, 'answered': False}
     metrics.update({
         'answered': True,
-        'schema_errors': schema_errors(parsed, schema_for(kind)),
+        'schema_errors': schema_errors(parsed, schema_for(kind, parsed)),
         'last_names_in_output': last_names_found(
             '\n'.join(t for _p, t in texts(parsed)), expected['planted_last_names']),
         'invented_numbers': invented_numbers(prose(parsed), user_prompt),

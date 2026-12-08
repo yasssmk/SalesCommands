@@ -19,9 +19,9 @@ with the schema); the request layer (R3) repeats them. `serves` and `basis`
 are server side: in the snapshot, read by the evaluation, not shown.
 
 Validated server side by services/prep_call/plan_validator.py
-validate_plan_v3. The pipeline sends it from R3 (the prompts v3); until then
-it still sends PREP_CALL_OUTLINE_SCHEMA (v2.1), and the v2 schema stays to
-read the v2 snapshots.
+validate_plan_v3. The pipeline sends it for a PLAN since R3 (with the
+prompts v3: system_v3, context_v3, outline_v3); the v2 schema stays to read
+the v2 snapshots.
 """
 
 from app_modules.ai_pipelines.constants import (

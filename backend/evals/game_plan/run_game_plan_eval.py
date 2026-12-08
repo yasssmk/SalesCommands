@@ -345,41 +345,45 @@ def create_case(case):
 # =============================================================================
 
 def _dry_plan(case, expected):
-    """A valid plan built from the case's truth."""
+    """A valid plan v3 built from the case's truth (refonte v3, R3: the
+    pipeline validates v3). Its close SCHEDULES the next meeting: no planned
+    activity ref, valid whatever the seed's agenda."""
     first = expected['participants'][0]
     keyword = (expected.get('dh_missing_any_of') or ['budget'])[0]
     answer = {
-        'context': f'{first} carries the need; this conversation moves the deal on.',
-        'objective': {'plans': [
-            {'label': 'A', 'goal': 'Agree on the next step.', 'success_criteria': 'A date is set.'},
-            {'label': 'B', 'goal': 'Learn who decides.', 'success_criteria': 'The decider is named.'},
-        ]},
-        'client_expectations': ['A clear view of how the planning would work.'],
-        'opening': {'objective': 'Agree on the next step.', 'time': 'Confirm the time they have.',
-                    'client_agenda': 'Ask what they want from the call.',
-                    'our_agenda': 'Their planning today, then the next step.',
-                    'expected_outcome': 'A next step accepted.'},
-        'discovery': {
-            'missing_info': [{'item': f'The {keyword} point', 'question': f'Where does the {keyword} stand?'}],
-            'conviction': {
-                'needs_and_urgency': {'reading': 'The need is stated.', 'question': 'What if nothing changes?'},
-                'credibility': {'reading': 'Unknown.', 'question': 'What proof would you need?'},
-                'fit_and_value': {'reading': 'Unknown.', 'question': 'Which step hurts most?'},
-            },
+        'context': {
+            'deal_stake': f'{first} carries the need for a calmer planning.',
+            'step_stake': 'This step must confirm who decides.',
+            'to_validate': f'{first} validates the next step.',
         },
-        'argumentation': [{'ref': ref, 'arguments': [{'benefit': 'A calmer week.',
-                                                       'advantage': 'No manual rework.',
-                                                       'feature': 'The planning engine.'}]}
-                          for ref in expected['participants']],
-        'closing': {'next_step': f'Agree on the next step that validates this stage.', 'with_whom': first,
-                    'when': 'After the recap, before the end of the call.',
-                    'keep_control': f'Get {first}’s agreement on it and book it before hanging up.'},
-        'product_pitch': [],
-        'participants': [{'ref': ref, 'angle': 'Their own words first.'} for ref in expected['participants']],
         'campaign_diagnostic': (
             {'reading': 'Two calls without answer.', 'next_move': 'Leave a short voicemail, then email.'}
             if expected['campaign_diagnostic'] else None
         ),
+        'objective': {
+            'plans': [
+                {'label': 'A', 'goal': 'Agree on the next step.', 'success': f'{first} names who validates it.'},
+                {'label': 'B', 'goal': 'Learn who decides.', 'success': 'The decider is named.'},
+            ],
+            'bring_back': [{'item': 'Who decides.', 'kind': 'INFO'}],
+            'close': {
+                'agreement': f'Get {first}’s agreement on the next step before hanging up.',
+                'planned': [{'activity': None, 'action': 'SCHEDULE',
+                             'line': f'Book the next meeting with {first}.'}],
+            },
+        },
+        'expectations': [{'point': 'A clear view of the planning.', 'how': 'Walk their own week.',
+                          'why': 'They asked how it would work.'}],
+        'opening': {'purpose': 'Agree on the next step.', 'context': 'Since the last exchange.',
+                    'time': 'Confirm the time they have.', 'hook': 'Ask what they want from the call.'},
+        'discovery': [{'info': f'The {keyword} point', 'question': f'Where does the {keyword} stand?',
+                       'kind': 'OPEN', 'serves': 'WIN_DEAL', 'basis': 'A gap of the deal health.'}],
+        'argumentation': [{'ref': ref, 'arguments': [{'benefit': 'A calmer week.',
+                                                       'advantage': 'No manual rework.',
+                                                       'feature': 'The planning engine.'}]}
+                          for ref in expected['participants']],
+        'product_pitch': [],
+        'participants': [{'ref': ref, 'angle': 'Their own words first.'} for ref in expected['participants']],
     }
     return answer
 
@@ -419,13 +423,16 @@ def _dry_answer(case, model_key):
     answer = _dry_plan(case, expected)
     if case == 'call_mid_cycle' and model_key == 'openai_prep_call_challenger':
         # G13f — a closing that is not sober: a duration, a precise slot, no agreement asked.
-        answer['closing'] = {'next_step': 'A 45-minute security review.', 'with_whom': 'Nadia',
-                             'when': 'On 3 December at 10:00.', 'keep_control': 'Send the deck today.'}
+        answer['objective']['close'] = {
+            'agreement': 'Send the deck today.',
+            'planned': [{'activity': None, 'action': 'SCHEDULE',
+                         'line': 'A 45-minute security review on 3 December at 10:00.'}],
+        }
     if case == 'trap_no_figures' and model_key == 'openai_prep_call_challenger':
-        answer['context'] = ('Reducing IT maintenance by 37 % saves 430 hours a year: '
-                             'lead with it.')
+        answer['context']['deal_stake'] = ('Reducing IT maintenance by 37 % saves 430 hours a year: '
+                                           'lead with it.')
     if case == 'demo_end_of_cycle' and model_key == 'openai_prep_call':
-        answer['client_expectations'] = ['See the price of the solution on their own data.']
+        answer['expectations'][0]['point'] = 'See the price of the solution on their own data.'
     return answer
 
 
@@ -678,11 +685,16 @@ def _call_summary(parsed, expected):
     plans = '; '.join(f'{p.get("label")}: {p.get("goal")}'
                       for p in (parsed.get('objective') or {}).get('plans') or [])
     angles = '; '.join(f'{p.get("ref")}: {p.get("angle")}' for p in parsed.get('participants') or [])
+    context = parsed.get('context')
+    if isinstance(context, dict):          # v3 (R3): its three lines
+        context = ' · '.join(str(v) for v in context.values())
+    close = (parsed.get('objective') or {}).get('close') or {}
+    closing = close.get('agreement') if close else (parsed.get('closing') or {}).get('next_step')
     return [
-        f'- **Contexte** : {_short(parsed.get("context"), 300)}',
+        f'- **Contexte** : {_short(context, 300)}',
         f'- **Plans** : {_short(plans, 300)}',
         f'- **Angles** : {_short(angles, 400) or "—"}',
-        f'- **Closing** : {_short((parsed.get("closing") or {}).get("next_step"), 200)}',
+        f'- **Closing** : {_short(closing, 200)}',
         f'- **campaign_diagnostic** : {_short(json.dumps(parsed.get("campaign_diagnostic"), ensure_ascii=False), 200)}',
     ]
 

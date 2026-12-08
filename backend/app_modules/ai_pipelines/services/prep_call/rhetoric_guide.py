@@ -197,3 +197,31 @@ PLAIN_LANGUAGE_RULE = (
     'logos, BAC, lever, register, pivot, nor any other jargon. Every line can be '
     'said as is in the meeting.'
 )
+
+
+# =============================================================================
+# v3 (refonte v3, R3 — PO proposal B2 and decisions), read by
+# prompts/prep_call/system_v3.py. The texts above stay those of v2 to v2.3.
+# =============================================================================
+
+# The close (B2): it ALWAYS pushes toward a next meeting — CONFIRM the one
+# already in the agenda (the pack's PLANNED ACTIVITIES), else SCHEDULE one,
+# from the next step of their buying process. Replaces, in v3, the v2.2
+# NEXT_STEP_RULE.
+CLOSE_RULE_V3 = (
+    'THE CLOSE ALWAYS PUSHES TOWARD A NEXT MEETING: confirm the meeting already '
+    'planned (PLANNED ACTIVITIES) when there is one, otherwise get the next '
+    'meeting scheduled, starting from the next step of their buying process '
+    '(the one that validates the current step). You may write "book the '
+    'meeting"; never the type of the meeting nor its content, and no date, '
+    'time or duration that is not in the input.'
+)
+
+
+def readability_rule_v3(max_words):
+    """v3: every item — the context's included — is one short line."""
+    return (
+        'READABLE AT A GLANCE: every item is ONE short line, at most '
+        f'{max_words} words, opening on an action verb (ask, confirm, get, show) — '
+        'no paragraph.'
+    )

@@ -31,9 +31,65 @@ RUN_URL = '/module-ai-pipelines/prep-call/run/'
 LAST_RUN_URL = '/module-ai-pipelines/last-run/'
 ACTIVITIES_URL = '/module-activities/'
 
-# A valid Game Plan v2 answer (G10, PREP_CALL_OUTLINE_SCHEMA) — no
-# participant ref: valid whatever the activity's roster.
+# A valid Game Plan answer — v3 since refonte v3 R3 (PREP_CALL_GAME_PLAN_V3_SCHEMA;
+# the v2 one, G10, is no longer what the pipeline accepts) — no participant
+# ref and no planned activity ref: valid whatever the activity's roster and
+# agenda (the close SCHEDULES the next meeting).
 _VALID_BRIEF = {
+    'context': {
+        'deal_stake': 'Cut the time lost on reporting.',
+        'step_stake': 'Confirm the pain and who decides.',
+        'to_validate': 'The operations lead confirms the pilot scope.',
+    },
+    'campaign_diagnostic': None,
+    'objective': {
+        'plans': [
+            {'label': 'A', 'goal': 'Agree on a pilot scope.',
+             'success': 'A pilot scope is written down together.'},
+            {'label': 'B', 'goal': 'Quantify the time lost on reporting.',
+             'success': 'They state a weekly figure.'},
+        ],
+        'bring_back': [{'item': 'The budget owner.', 'kind': 'INFO'}],
+        'close': {
+            'agreement': 'Agree on who validates the pilot scope.',
+            'planned': [{'activity': None, 'action': 'SCHEDULE',
+                         'line': 'Book the next meeting with the operations lead.'}],
+        },
+    },
+    'expectations': [{'point': 'See how the reporting would work.', 'how': 'Walk their weekly report.',
+                      'why': 'They asked for it.'}],
+    'opening': {
+        'purpose': 'Agree on what a pilot should prove.',
+        'context': 'Since the first call on reporting.',
+        'time': 'Confirm the time they have.',
+        'hook': 'Ask what they want to leave the call with.',
+    },
+    'discovery': [{'info': 'Budget owner', 'question': 'Who owns the budget?', 'kind': 'OPEN',
+                   'serves': 'WIN_DEAL', 'basis': 'No economic buyer in the deal health.'}],
+    'argumentation': [],
+    'product_pitch': [],
+    'participants': [],
+}
+
+# What the validator writes of it (validate_plan_v3): each planned entry with
+# its activity_id — None for a SCHEDULE.
+_VALID_BRIEF_PERSISTED = {
+    **_VALID_BRIEF,
+    'objective': {
+        **_VALID_BRIEF['objective'],
+        'close': {
+            **_VALID_BRIEF['objective']['close'],
+            'planned': [{**entry, 'activity_id': None}
+                        for entry in _VALID_BRIEF['objective']['close']['planned']],
+        },
+    },
+}
+
+
+# A Game Plan v2 answer (G10, PREP_CALL_OUTLINE_SCHEMA) — what a
+# schema_version 2 snapshot holds: kept to seed the v2 snapshots that must
+# stay readable.
+_V2_BRIEF = {
     'context': 'Second call with the operations team.',
     'objective': {'plans': [
         {'label': 'A', 'goal': 'Agree on a pilot scope.',

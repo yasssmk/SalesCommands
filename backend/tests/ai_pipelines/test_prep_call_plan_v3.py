@@ -23,9 +23,9 @@ Before R2: only the v2 schema and validate_plan existed — a v3 answer was a
 PromptParseError (no `context` text), and nothing tied the closing to the
 cycle's agenda.
 
-The pipeline does NOT switch to v3 before R3 (the prompts): held below.
-Real path: the validator as the pipeline calls it (the R3 wiring will add
-the POST repro).
+The pipeline runs on v3 since R3: the POST repros are in
+test_prep_call_game_plan_v3_run.py. Here: the validator as the pipeline
+calls it.
 """
 
 import copy
@@ -227,13 +227,6 @@ def test_the_po_rules_are_in_the_descriptions():
     assert 'At most 12' in discovery and 'relevance first' in discovery
     assert discovery.index('WIN_DEAL') < discovery.index('VALIDATE_STEP') < discovery.index('NEXT_STEPS')
     assert 'PLANNED ACTIVITIES' in _description('objective', 'close', 'planned', '[]', 'activity')
-
-
-def test_the_pipeline_stays_on_v2_until_r3():
-    from app_modules.ai_pipelines.constants import PrepCallOutputKind
-    from app_modules.ai_pipelines.pipelines.prep_call import _OUTPUTS
-    from app_modules.ai_pipelines.prompts.prep_call import PREP_CALL_OUTLINE_SCHEMA
-    assert _OUTPUTS[PrepCallOutputKind.PLAN]['schema'] is PREP_CALL_OUTLINE_SCHEMA
 
 
 # =============================================================================

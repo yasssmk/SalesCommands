@@ -46,7 +46,7 @@ from app_modules.ai_pipelines.constants import (
 )
 from app_modules.ai_pipelines.models import AIPipelineRun, PrepCallSnapshot
 
-from tests.ai_pipelines.test_prep_call_not_an_analysis import _VALID_BRIEF
+from tests.ai_pipelines.test_prep_call_not_an_analysis import _VALID_BRIEF, _VALID_BRIEF_PERSISTED
 from tests.signals.test_signal_cycle_attachment import TODAY, _cycle
 
 
@@ -248,7 +248,7 @@ def test_the_game_plan_stays_readable_on_a_terminal_activity(
     resp = client.get(f'/module-ai-pipelines/prep-call/by-activity/{activity.id}/')
 
     assert resp.status_code == 200, resp.content
-    assert resp.json()['data']['brief'] == _VALID_BRIEF
+    assert resp.json()['data']['brief'] == _VALID_BRIEF_PERSISTED
 
 
 # =============================================================================

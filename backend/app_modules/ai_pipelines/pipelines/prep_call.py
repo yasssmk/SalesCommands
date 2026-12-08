@@ -4,12 +4,13 @@ PrepCallPipeline -- single-stage LLM pipeline that produces the Game Plan
 (v2 since sprint 2 Game Plan, G10) of an upcoming Activity from its input
 pack v2 (G7 / G8).
 
-Single stage: one LLM call with the strict schema PREP_CALL_OUTLINE_SCHEMA,
-one server-side validation (services/prep_call/plan_validator.py — refs
-resolved against the activity's roster, no last name — G13g: a rhetoric
-label is no longer refused),
-the snapshot persisted in schema_version 2 with its deal-health trace, one
-sub-call audit entry.
+Single stage: one LLM call with the strict schema of the output kind — a
+PLAN: PREP_CALL_GAME_PLAN_V3_SCHEMA (refonte v3, R3); a MESSAGE:
+PREP_CALL_MESSAGE_SCHEMA — one server-side validation
+(services/prep_call/plan_validator.py — refs resolved against the
+activity's roster, the close's planned activities against the pack's, no
+last name), the snapshot persisted in the output's schema_version (a plan
+3, a message 2) with its deal-health trace, one sub-call audit entry.
 
 Lifecycle and error handling: BasePipeline._single_call_run (T0b) — the
 run created, the LLM call and the validation outside any transaction, the
@@ -43,6 +44,7 @@ from ..constants import (
     PREP_CALL_NOTHING_NEW_CODE,
     PREP_CALL_PROVIDER_KEYS,
     PREP_CALL_SCHEMA_V2,
+    PREP_CALL_SCHEMA_V3,
     PrepCallOutputKind,
 )
 from ..prompts.prep_call import (
@@ -50,13 +52,13 @@ from ..prompts.prep_call import (
     MESSAGE_SYSTEM_PROMPT,
     PREP_CALL_MESSAGE_SCHEMA,
     build_message_request,
-    SYSTEM_PROMPT,
     SYSTEM_PROMPT_VERSION,
     build_context_layer,
     CONTEXT_VERSION,
-    build_outline_request,
-    OUTLINE_PROMPT_VERSION,
-    PREP_CALL_OUTLINE_SCHEMA,
+    context_v3,
+    outline_v3,
+    PREP_CALL_GAME_PLAN_V3_SCHEMA,
+    system_v3,
 )
 from ..providers import (
     get_provider,
@@ -65,13 +67,22 @@ from ..providers import (
     provider_supports_response_schema,
 )
 from ..services.llm_people import roster_last_names
-from ..services.prep_call.plan_validator import validate_messages, validate_plan
+from ..services.prep_call.plan_validator import validate_messages, validate_plan_v3
 from .base import BasePipeline
 
 
 logger = logging.getLogger(__name__)
 
 _STAGE_NAME = 'brief'
+
+# The entries the validation DROPPED (never written), counted in the run's
+# sub-call trace: the people refs (G10), the message's language (G11), the
+# close's planned activities (refonte v3, R3). missing_refs (a recipient
+# left without message) is a trace, not a dropped entry.
+_DROPPED_COUNTS = (
+    'unknown_refs', 'ambiguous_refs', 'wrong_language_refs',
+    'unknown_planned_refs', 'ambiguous_planned_refs', 'inconsistent_planned_refs',
+)
 
 
 def check_prep_call_provider(choice, provider_config):
@@ -119,9 +130,10 @@ check_prep_call_provider(ai_config.PREP_CALL_LLM_PROVIDER, ai_config.PROVIDER_CO
 
 
 def _validate_plan_output(parsed, *, activity, input_pack, people, last_names):
-    return validate_plan(
+    return validate_plan_v3(
         parsed, people=people, last_names=last_names,
         has_campaign=bool(input_pack.get('campaign')),
+        planned_activities=input_pack.get('planned_activities') or [],
     )
 
 
@@ -133,23 +145,28 @@ def _validate_message_output(parsed, *, activity, input_pack, people, last_names
 
 
 # G12 — THE single choice of what the pipeline produces, by output_kind
-# (game_plan_output_kind, G3): its system prompt, its request layer, its
-# strict response schema, its prompt versions and its server-side validation.
+# (game_plan_output_kind, G3): its system prompt, its context and request
+# layers, its strict response schema, its prompt versions, its server-side
+# validation and the schema_version of its snapshot.
 _OUTPUTS = {
+    # Refonte v3, R3 — the Game Plan v3.
     PrepCallOutputKind.PLAN: {
-        'system': SYSTEM_PROMPT,
-        'request': build_outline_request,
-        'schema': PREP_CALL_OUTLINE_SCHEMA,
+        'system': system_v3.SYSTEM_PROMPT,
+        'context': context_v3.build_context_layer,
+        'request': outline_v3.build_outline_request,
+        'schema': PREP_CALL_GAME_PLAN_V3_SCHEMA,
         'versions': {
-            'system':  SYSTEM_PROMPT_VERSION,
-            'context': CONTEXT_VERSION,
-            'outline': OUTLINE_PROMPT_VERSION,
+            'system':  system_v3.SYSTEM_PROMPT_VERSION,
+            'context': context_v3.CONTEXT_VERSION,
+            'outline': outline_v3.OUTLINE_PROMPT_VERSION,
         },
         'validate': _validate_plan_output,
+        'schema_version': PREP_CALL_SCHEMA_V3,
     },
     # G11 — the AI message: one per recipient, in ONE call.
     PrepCallOutputKind.MESSAGE: {
         'system': MESSAGE_SYSTEM_PROMPT,
+        'context': build_context_layer,
         'request': build_message_request,
         'schema': PREP_CALL_MESSAGE_SCHEMA,
         'versions': {
@@ -158,6 +175,7 @@ _OUTPUTS = {
             'message': MESSAGE_PROMPT_VERSION,
         },
         'validate': _validate_message_output,
+        'schema_version': PREP_CALL_SCHEMA_V2,
     },
 }
 
@@ -217,10 +235,14 @@ class PrepCallPipeline(BasePipeline):
             {'run': None, 'snapshot': None,
              'blocked': PREP_CALL_NOTHING_NEW_CODE, 'last_snapshot': ...}
         """
+        # G12 — the ONE choice by output_kind: a conversation -> the plan, an
+        # email / a LinkedIn message -> the messages (G11).
+        output = _OUTPUTS[output_kind]
         input_text = json.dumps(input_pack, default=str)
         input_hash = self._compute_idempotence_hash(
             input_pack=input_pack,
             target_contact=target_contact,
+            schema_version=output['schema_version'],
         )
 
         # G9 (PO decision Q1) — regenerate only when the inputs changed since
@@ -239,9 +261,6 @@ class PrepCallPipeline(BasePipeline):
             )
             return self._blocked(PREP_CALL_NOTHING_NEW_CODE, last)
 
-        # G12 — the ONE choice by output_kind: a conversation -> the plan, an
-        # email / a LinkedIn message -> the messages (G11).
-        output = _OUTPUTS[output_kind]
         self.PROMPT_VERSIONS = output['versions']
 
         def open_run():
@@ -256,7 +275,7 @@ class PrepCallPipeline(BasePipeline):
         def call(run):
             parsed, sub_call_meta = self._call_llm(
                 system_prompt=output['system'],
-                context=build_context_layer(input_pack),
+                context=output['context'](input_pack),
                 request=output['request'](input_pack),
                 response_schema=output['schema'],
             )
@@ -284,14 +303,14 @@ class PrepCallPipeline(BasePipeline):
                 user=user,
                 client_id=client_id,
                 output_kind=output_kind,
+                schema_version=output['schema_version'],
             )
             sub_call_log = {
                 'sub_call_meta': sub_call_meta,
                 'parsed': parsed,
                 'error': None,
-                'dropped_count': (
-                    len(ref_counts['unknown_refs']) + len(ref_counts['ambiguous_refs'])
-                    + len(ref_counts.get('wrong_language_refs', []))
+                'dropped_count': sum(
+                    len(ref_counts.get(key, [])) for key in _DROPPED_COUNTS
                 ),
                 'persist_counts': ref_counts,
             }
@@ -305,7 +324,7 @@ class PrepCallPipeline(BasePipeline):
     # =========================================================================
 
     @staticmethod
-    def _compute_idempotence_hash(*, input_pack, target_contact):
+    def _compute_idempotence_hash(*, input_pack, target_contact, schema_version=PREP_CALL_SCHEMA_V3):
         """
         SHA-256 of deterministic input components for DB-layer dedup.
 
@@ -314,7 +333,8 @@ class PrepCallPipeline(BasePipeline):
         - last DealHealthSnapshot date (or "none")
         - target_contact id (or "none")
         - current step name (or "none")
-        - the output schema version (G10: v2 — no brief mode any more)
+        - the output's schema version (a plan 3 since R3, a message 2): a
+          Game Plan v2 is regenerated in v3 even on unchanged inputs
         - the pack v2's inputs (G7, _pack_v2_fingerprint)
         """
         parts = []
@@ -330,7 +350,7 @@ class PrepCallPipeline(BasePipeline):
             f"contact:{str(target_contact.id) if target_contact else 'none'}"
         )
         parts.append(f"step:{ctx.get('current_step') or 'none'}")
-        parts.append(f"schema:{PREP_CALL_SCHEMA_V2}")
+        parts.append(f"schema:{schema_version}")
 
         # Maturity dimensions for finer-grained dedup
         maturity = input_pack.get('maturity_snapshot')
@@ -414,8 +434,8 @@ class PrepCallPipeline(BasePipeline):
     @staticmethod
     def _persist_snapshot(*, plan, activity, target_contact, input_pack,
                           input_hash, run, user, client_id,
-                          output_kind=PrepCallOutputKind.PLAN):
-        """The Game Plan v2 (schema_version 2, no brief_mode) with the trace
+                          output_kind=PrepCallOutputKind.PLAN, schema_version=PREP_CALL_SCHEMA_V3):
+        """The Game Plan (its output's schema_version, no brief_mode) with the trace
         of the deal-health snapshot it read (G2 columns): the pack's
         deal_health block — read inside the tenant by the canonical reader
         (DealHealthEvidenceBuilder.latest_snapshot, S3), never received."""
@@ -429,7 +449,7 @@ class PrepCallPipeline(BasePipeline):
             brief=plan,
             input_hash=input_hash,
             output_kind=output_kind,
-            schema_version=PREP_CALL_SCHEMA_V2,
+            schema_version=schema_version,
             deal_health_snapshot_id=deal_health.get('snapshot_id'),
             deal_health_schema_version=deal_health.get('schema_version'),
         )
@@ -441,7 +461,7 @@ class PrepCallPipeline(BasePipeline):
                 'snapshot_id': str(snapshot.id),
                 'activity_id': str(activity.id),
                 'run_id': str(run.id),
-                'schema_version': PREP_CALL_SCHEMA_V2,
+                'schema_version': schema_version,
                 'event': 'ai_pipeline_persist',
             },
         )

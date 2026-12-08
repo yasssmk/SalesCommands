@@ -118,6 +118,9 @@ export const GAME_PLAN_LABELS = {
   NEXT_MOVE: "Next move",
   // The band's meta (U3, PO decision 3).
   GENERATED_ON: (date) => `Generated ${date}`,
+  // Refonte v3, R3 — a Game Plan v3 (schema_version 3) before its view (R5): an INFO.
+  V3_VIEW_PENDING:
+    "This Game Plan uses the new format: its view is coming soon. You can regenerate it at any time.",
 };
 
 // The plans A / B / C of the objective (StatusPill roles).
@@ -130,12 +133,24 @@ export const GAME_PLAN_CONVICTION_KEYS = [
   ["fit_and_value", "FIT_AND_VALUE"],
 ];
 
+// The Game Plan v3's schema version (refonte v3) — mirrors the backend's
+// ai_pipelines/constants.py PREP_CALL_SCHEMA_V3.
+export const GAME_PLAN_SCHEMA_V3 = 3;
+
 /**
  * A Game Plan snapshot of schema v2 (G10): a PLAN rendered by GamePlanView;
  * otherwise the v1 brief rendering.
  */
 export function isGamePlanV2Plan(snapshot) {
   return snapshot?.schema_version === 2 && snapshot?.output_kind === "PLAN";
+}
+
+/**
+ * A Game Plan snapshot of schema v3 (refonte v3, R3): its view comes with R5
+ * — until then an INFO, never the v1 view (it would crash on its context).
+ */
+export function isGamePlanV3Plan(snapshot) {
+  return snapshot?.schema_version === GAME_PLAN_SCHEMA_V3 && snapshot?.output_kind === "PLAN";
 }
 
 /**

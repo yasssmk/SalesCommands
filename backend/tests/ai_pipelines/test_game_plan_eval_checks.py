@@ -161,11 +161,26 @@ def test_a_last_name_and_a_rhetoric_label_are_caught():
 
 
 def test_the_nullable_campaign_diagnostic_is_schema_valid():
-    assert scoring.schema_errors(_PLAN, scoring.schema_for('PLAN')) == []
-    with_diag = _plan(campaign_diagnostic={'reading': 'r', 'next_move': 'n'})
-    assert scoring.schema_errors(with_diag, scoring.schema_for('PLAN')) == []
-    assert scoring.schema_errors(_plan(campaign_diagnostic='yes'), scoring.schema_for('PLAN')) != []
-    assert scoring.schema_errors(_plan(campaign_diagnostic={'reading': 'r'}), scoring.schema_for('PLAN')) != []
+    """A v2 answer (an earlier run's record) is checked against v2.1, the
+    schema it was asked with (R3: schema_for reads the answer's shape)."""
+    def errors(parsed):
+        return scoring.schema_errors(parsed, scoring.schema_for('PLAN', parsed))
+    assert errors(_PLAN) == []
+    assert errors(_plan(campaign_diagnostic={'reading': 'r', 'next_move': 'n'})) == []
+    assert errors(_plan(campaign_diagnostic='yes')) != []
+    assert errors(_plan(campaign_diagnostic={'reading': 'r'})) != []
+
+
+def test_a_plan_is_checked_against_the_schema_it_was_asked_with():
+    from app_modules.ai_pipelines.prompts.prep_call import (
+        PREP_CALL_GAME_PLAN_V3_SCHEMA,
+        PREP_CALL_OUTLINE_SCHEMA,
+    )
+    from tests.ai_pipelines.test_prep_call_not_an_analysis import _VALID_BRIEF
+    assert scoring.schema_for('PLAN') is PREP_CALL_GAME_PLAN_V3_SCHEMA          # today's runs
+    assert scoring.schema_for('PLAN', _VALID_BRIEF) is PREP_CALL_GAME_PLAN_V3_SCHEMA
+    assert scoring.schema_for('PLAN', _PLAN) is PREP_CALL_OUTLINE_SCHEMA        # a v2 record
+    assert scoring.schema_errors(_VALID_BRIEF, scoring.schema_for('PLAN', _VALID_BRIEF)) == []
 
 
 # =============================================================================
@@ -465,3 +480,43 @@ def test_theory_jargon_is_measured(text, found):
 ])
 def test_plain_sales_language_is_not_jargon(text):
     assert scoring.theory_jargon({'context': text}) == []
+
+
+# =============================================================================
+# R3 — the same checks on a Game Plan v3 answer (what the pipeline writes now)
+# =============================================================================
+
+def _v3(**overrides):
+    from tests.ai_pipelines.test_prep_call_not_an_analysis import _VALID_BRIEF
+    plan = copy.deepcopy(_VALID_BRIEF)
+    plan.update(copy.deepcopy(overrides))
+    return plan
+
+
+def test_v3_the_opening_parts_are_the_v3_ones():
+    assert scoring.opening_missing(_v3()) == []
+    assert scoring.opening_missing(_v3(opening={**_v3()['opening'], 'hook': ' '})) == ['hook']
+
+
+def test_v3_the_discovery_questions_carry_the_dh_missing_info():
+    assert scoring.discovery_covers_dh(_v3(), ['budget']) is True
+    assert scoring.discovery_covers_dh(_v3(), ['security']) is False
+
+
+def test_v3_the_closing_is_the_close():
+    assert scoring.closing_findings(_v3()) == {'durations': [], 'slots': [], 'agreement': True}
+    close = {'agreement': 'Send the deck today.',
+             'planned': [{'activity': None, 'action': 'SCHEDULE',
+                          'line': 'A 45-minute review on 3 December at 10:00.'}]}
+    found = scoring.closing_findings(_v3(objective={**_v3()['objective'], 'close': close}))
+    assert found == {'durations': ['45-minute review'], 'slots': ['10:00', '3 December'], 'agreement': False}
+    # « Confirm » in a planned line is not the agreement: it is asked in `agreement`.
+    close = {'agreement': 'Send the deck today.',
+             'planned': [{'activity': 'PA1', 'action': 'CONFIRM', 'line': 'Confirm the demo still holds.'}]}
+    assert scoring.closing_findings(_v3(objective={**_v3()['objective'], 'close': close}))['agreement'] is False
+
+
+def test_v3_the_enums_and_refs_are_not_prose():
+    assert scoring.invented_names(_v3(objective={**_v3()['objective'], 'close': {
+        'agreement': 'Agree on it.',
+        'planned': [{'activity': 'PA1', 'action': 'CONFIRM', 'line': 'Confirm it.'}]}}), 'agree') == []

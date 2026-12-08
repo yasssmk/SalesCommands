@@ -18,6 +18,13 @@ readable. The pipeline no longer imports it.
 
 Versioning: each layer carries its own version constant, captured in
 AIPipelineRun.prompt_versions.
+
+v3 (refonte v3, R3) — what the pipeline sends for a PLAN: system_v3 (the
+v2.3 frame, the close of B2), context_v3 (v2 + the PLANNED ACTIVITIES by
+their refs PA1..PAn), outline_v3 with the strict schema
+PREP_CALL_GAME_PLAN_V3_SCHEMA (game_plan_v3.py). The AI message stays on
+system_v2_3 / context_v2 / message_v2. The v2 plan modules are kept to
+document (and read) the schema_version 2 snapshots.
 """
 
 # G13g: the system v2.3 (v2 / v2.1 / v2.2 kept, unchanged); G13f: the outline v2.1.
@@ -33,6 +40,8 @@ from .outline_v2_1 import (
     PREP_CALL_OUTLINE_SCHEMA,
     build_outline_request,
 )
+from . import context_v3, outline_v3, system_v3
+from .game_plan_v3 import PREP_CALL_GAME_PLAN_V3_SCHEMA
 
 
 __all__ = [
@@ -47,4 +56,8 @@ __all__ = [
     'build_message_request',
     'MESSAGE_PROMPT_VERSION',
     'PREP_CALL_MESSAGE_SCHEMA',
+    'PREP_CALL_GAME_PLAN_V3_SCHEMA',
+    'context_v3',
+    'outline_v3',
+    'system_v3',
 ]

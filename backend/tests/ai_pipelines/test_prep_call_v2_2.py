@@ -29,11 +29,17 @@ from app_modules.activities.constants import ActivityType
 from app_modules.activities.models import Activity
 from app_modules.ai_pipelines.constants import PREP_CALL_LINE_MAX_WORDS
 from app_modules.ai_pipelines.models import AIPipelineRun, PrepCallSnapshot
-from app_modules.ai_pipelines.prompts.prep_call import outline_v2, outline_v2_1, system_v2_1, system_v2_2
+from app_modules.ai_pipelines.prompts.prep_call import (
+    game_plan_v3,
+    outline_v2,
+    outline_v2_1,
+    system_v2_1,
+    system_v2_2,
+)
 from app_modules.ai_pipelines.services.prep_call import rhetoric_guide
 
 from tests.ai_pipelines.test_prep_call_activity_roster import _contact
-from tests.ai_pipelines.test_prep_call_not_an_analysis import _VALID_BRIEF, _preparable_activity
+from tests.ai_pipelines.test_prep_call_not_an_analysis import _V2_BRIEF, _VALID_BRIEF, _preparable_activity
 
 
 pytestmark = pytest.mark.django_db
@@ -47,23 +53,28 @@ def _post(api, activity):
     return AIPipelineRun.objects.get(source_activity=activity)
 
 
-def test_the_plan_is_generated_with_v2_2_and_the_outline_v2_1(
+def test_the_plan_keeps_the_v2_2_rules_in_v3(
     authed_api_a, account, user_a, patch_active_provider,
 ):
+    """Renamed from test_the_plan_is_generated_with_v2_2_and_the_outline_v2_1:
+    since refonte v3 R3 the plan runs on v3 — the opening's time and the slot
+    rule kept; the next-step rule replaced by the close of B2
+    (CLOSE_RULE_V3), the readability rule by v3's (one line per item)."""
     patch_active_provider.replies['prep_call'] = json.dumps(_VALID_BRIEF)
 
     run = _post(authed_api_a, _preparable_activity(account, user_a))
 
     [call] = patch_active_provider.calls_for('prep_call')
     system = call['system']
-    assert rhetoric_guide.NEXT_STEP_RULE in system
+    assert rhetoric_guide.NEXT_STEP_RULE not in system
+    assert rhetoric_guide.CLOSE_RULE_V3 in system
     assert rhetoric_guide.OPENING_TIME_RULE in system
-    assert rhetoric_guide.readability_rule(PREP_CALL_LINE_MAX_WORDS) in system
+    assert rhetoric_guide.readability_rule_v3(PREP_CALL_LINE_MAX_WORDS) in system
     assert f'at most {PREP_CALL_LINE_MAX_WORDS} words' in call['user']
     assert 'two date options' not in system and 'two date options' not in call['user']
     assert system_v2_1.SLOT_RULE in system                            # v2.1's rule kept
-    assert call['extra']['response_schema'] == outline_v2_1.PREP_CALL_OUTLINE_SCHEMA
-    assert run.prompt_versions == {'system': 'v2.3', 'context': 'v2', 'outline': 'v2.1'}   # v2.3 keeps v2.2
+    assert call['extra']['response_schema'] == game_plan_v3.PREP_CALL_GAME_PLAN_V3_SCHEMA
+    assert run.prompt_versions == {'system': 'v3', 'context': 'v3', 'outline': 'v3'}
 
 
 def test_the_message_proposes_a_next_exchange_and_is_not_bound_by_the_plan_lines(
@@ -111,10 +122,10 @@ def test_v2_and_v2_1_are_kept_unchanged():
 
 def test_a_v2_snapshot_stays_readable(authed_api_a, account, user_a):
     meeting = _preparable_activity(account, user_a)
-    PrepCallSnapshot(activity=meeting, brief=_VALID_BRIEF, input_hash='h' * 64, schema_version=2,
+    PrepCallSnapshot(activity=meeting, brief=_V2_BRIEF, input_hash='h' * 64, schema_version=2,
                      output_kind='PLAN').save(user=user_a, client_id=meeting.client_id)
 
     resp = authed_api_a.get(f'/module-ai-pipelines/prep-call/by-activity/{meeting.id}/')
 
     assert resp.status_code == 200
-    assert resp.json()['data']['brief'] == _VALID_BRIEF
+    assert resp.json()['data']['brief'] == _V2_BRIEF

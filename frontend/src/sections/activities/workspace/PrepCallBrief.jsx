@@ -17,7 +17,8 @@ import Typography from '@mui/material/Typography';
 import { SyncOutlined } from '@ant-design/icons';
 
 // Project imports
-import { GAME_PLAN_LABELS, isGamePlanV2Plan } from 'api/aiPipelines/prepCall';
+import InfoNotice from 'components/display/InfoNotice';
+import { GAME_PLAN_LABELS, isGamePlanV2Plan, isGamePlanV3Plan } from 'api/aiPipelines/prepCall';
 
 // Section imports
 import GamePlanView from 'sections/activities/workspace/gamePlan/GamePlanView';
@@ -44,6 +45,8 @@ export default function PrepCallBrief({
   // Game Plan mode since G10); its date is in the band's meta. A v1 brief
   // keeps its rendering unchanged.
   const isV2 = isGamePlanV2Plan(snapshot);
+  // Refonte v3, R3 — a v3 PLAN: an INFO until its view (R5).
+  const isV3 = isGamePlanV3Plan(snapshot);
   const briefMode = snapshot?.brief_mode || 'DISCOVERY';
   const createdAt = snapshot?.created_at;
 
@@ -58,7 +61,7 @@ export default function PrepCallBrief({
       >
         <Stack direction="row" spacing={1} alignItems="center">
           <Typography variant="h5">{title}</Typography>
-          {!isV2 && (
+          {!isV2 && !isV3 && (
             <Chip
               label={briefMode}
               color={MODE_COLORS[briefMode] || 'default'}
@@ -92,7 +95,9 @@ export default function PrepCallBrief({
 
       <Divider sx={{ mb: 2 }} />
 
-      {isV2 ? <GamePlanView plan={brief} /> : <BriefV1 brief={brief} createdAt={createdAt} />}
+      {isV3 && <InfoNotice role="status">{GAME_PLAN_LABELS.V3_VIEW_PENDING}</InfoNotice>}
+      {isV2 && <GamePlanView plan={brief} />}
+      {!isV2 && !isV3 && <BriefV1 brief={brief} createdAt={createdAt} />}
     </Box>
   );
 }
@@ -232,13 +237,15 @@ PrepCallBrief.propTypes = {
   canRegenerate: PropTypes.bool,
   blockedMessage: PropTypes.string,
   snapshot: PropTypes.shape({
-    /** 1 (the v1 brief) or 2 (G10: a Game Plan v2, rendered by GamePlanView). */
+    /** 1 (the v1 brief), 2 (G10: a Game Plan v2, rendered by GamePlanView) or
+     *  3 (refonte v3: an INFO until its view, R5). */
     schema_version: PropTypes.number,
     output_kind: PropTypes.string,
     brief_mode: PropTypes.string,
-    // The v1 brief's shape; a v2 PLAN is described by GamePlanView.
+    // The v1 brief's shape; a v2 PLAN is described by GamePlanView; a v3
+    // PLAN's context is an object (refonte v3).
     brief: PropTypes.shape({
-      context: PropTypes.string,
+      context: PropTypes.oneOfType([PropTypes.string, PropTypes.object]),
       objectives: PropTypes.arrayOf(PropTypes.shape({
         rank: PropTypes.string,
         summary: PropTypes.string,

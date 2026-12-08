@@ -42,7 +42,8 @@ def test_the_dry_run_plays_the_matrix_writes_the_report_and_leaves_nothing(dry_r
     assert 'closing sobre' in report and 'lisibilité : part > 15 mots / mots moy.' in report   # G13f
     assert 'jargon théorique visible (appels)' in report and '(jargon) — section `messages[0].body`' in report
     # G13c: a finding is shown with its section and its excerpt.
-    assert '- `37` (chiffre) — section `context` — « Reducing IT maintenance by 37 %' in report
+    # v3 (R3): the context is three lines — the figure is in context.deal_stake.
+    assert '- `37` (chiffre) — section `context.deal_stake` — « Reducing IT maintenance by 37 %' in report
     # G13d: the findings of EVERY call, and the slot findings with their excerpt.
     assert report.count('**Constats des 1 appel(s)** :') == 12
     assert "(créneau) — section `messages[0].body` — « Hello Ivan, I've sent you an invitation" in report
@@ -68,7 +69,7 @@ def test_each_case_takes_its_output_kind_and_schema(dry_run):
         assert record['output_kind'] == expected['output_kind']
         sent = record['attempts'][0]['response_schema']
         assert sent == ('prep_call_messages_v2' if expected['output_kind'] == 'MESSAGE'
-                        else 'prep_call_game_plan_v2_1')
+                        else 'prep_call_game_plan_v3')                       # R3
 
 
 def test_the_checks_run_on_every_call_and_catch_the_planted_faults(dry_run):
