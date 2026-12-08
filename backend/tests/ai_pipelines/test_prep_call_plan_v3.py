@@ -79,7 +79,7 @@ _PLAN = {
         'close': {
             'agreement': 'Agree that Marc validates the security review next.',
             'planned': [
-                {'activity': 'P1', 'action': 'CONFIRM', 'line': 'Confirm the demo still suits Marc.'},
+                {'activity': 'PA1', 'action': 'CONFIRM', 'line': 'Confirm the demo still suits Marc.'},
             ],
         },
     },
@@ -245,7 +245,7 @@ def test_a_valid_v3_answer_is_accepted():
 
     assert plan['context'] == _PLAN['context']
     assert plan['objective']['close']['planned'] == [{
-        'activity': 'P1', 'activity_id': 'a-demo', 'action': 'CONFIRM',
+        'activity': 'PA1', 'activity_id': 'a-demo', 'action': 'CONFIRM',
         'line': 'Confirm the demo still suits Marc.',
     }]
     assert [p['ref'] for p in plan['participants']] == ['Marc (CFO)']
@@ -339,16 +339,58 @@ def _confirm(ref, line='Confirm it.'):
     return {'activity': ref, 'action': 'CONFIRM', 'line': line}
 
 
+def test_an_activity_ref_can_never_be_a_roster_label():
+    """The activities' refs and the people's labels live in the same prompt:
+    a homonym is "P1 Marc (Finance)" / "P1 Marc" (LLM_PERSON_REF_FORMAT P),
+    a step S{order}, a plan A / B / C — an activity ref is none of them
+    (the S1/S2 collision of sprint 1)."""
+    import re
+    from app_modules.ai_pipelines.constants import (
+        LLM_PERSON_REF_FORMAT,
+        NEXT_STEPS_STEP_REF_FORMAT,
+        PREP_CALL_PLAN_LABELS,
+        PREP_CALL_PLANNED_ACTIVITIES_MAX,
+    )
+    from app_modules.ai_pipelines.prompts.prep_call.game_plan_v3 import planned_activity_refs
+    from app_modules.ai_pipelines.services.llm_people import LLMPeopleRoster
+
+    roster = LLMPeopleRoster()                 # homonyms, with and without a department
+    for n in range(PREP_CALL_PLANNED_ACTIVITIES_MAX + 2):
+        roster.add(f'Marc Person{n}', department='Finance' if n % 2 else None)
+    roster.add('Lea Martin')
+    labels = {label for _identity, label, _dept in roster.entries()}
+    assert 'P1 Marc' in labels and 'P2 Marc (Finance)' in labels     # the homonym labels
+
+    refs = set(planned_activity_refs([{'id': str(n)} for n in range(PREP_CALL_PLANNED_ACTIVITIES_MAX)]))
+
+    assert len(refs) == PREP_CALL_PLANNED_ACTIVITIES_MAX
+    assert refs.isdisjoint(labels)
+    assert not any(label.split()[0] in refs for label in labels)     # nor a label's ref
+    shapes = [LLM_PERSON_REF_FORMAT, NEXT_STEPS_STEP_REF_FORMAT]
+    for ref in refs:
+        for fmt in shapes:
+            assert not re.fullmatch(re.escape(fmt).replace(r'\{index\}', r'\d+')
+                                    .replace(r'\{order\}', r'\d+'), ref), (ref, fmt)
+        assert ref not in PREP_CALL_PLAN_LABELS
+
+
+def test_a_person_ref_never_designates_an_activity():
+    plan, counts = _validate(_planned(_confirm('P1'), _confirm('PA2')))
+
+    assert [p['activity_id'] for p in plan['objective']['close']['planned']] == ['a-review']
+    assert counts['unknown_planned_refs'] == ['P1']
+
+
 def test_each_planned_activity_has_its_ref_in_pack_order():
     from app_modules.ai_pipelines.prompts.prep_call.game_plan_v3 import planned_activity_refs
     assert {ref: a['id'] for ref, a in planned_activity_refs(PLANNED).items()} == {
-        'P1': 'a-demo', 'P2': 'a-review',
+        'PA1': 'a-demo', 'PA2': 'a-review',
     }
 
 
-@pytest.mark.parametrize('ref', ['P3', 'p1', 'a-demo', 'The demo', ''])
+@pytest.mark.parametrize('ref', ['PA3', 'pa1', 'P1', 'a-demo', 'The demo', ''])
 def test_an_unknown_activity_is_dropped_and_traced(ref):
-    plan, counts = _validate(_planned(_confirm(ref), _confirm('P2', 'Revalidate the review.')))
+    plan, counts = _validate(_planned(_confirm(ref), _confirm('PA2', 'Revalidate the review.')))
 
     assert [p['activity_id'] for p in plan['objective']['close']['planned']] == ['a-review']
     assert counts['unknown_planned_refs'] == [ref]
@@ -358,7 +400,7 @@ def test_no_planned_activity_in_the_pack_every_confirm_is_dropped():
     plan, counts = _validate(_answer(), planned=[])
 
     assert plan['objective']['close']['planned'] == []
-    assert counts['unknown_planned_refs'] == ['P1']
+    assert counts['unknown_planned_refs'] == ['PA1']
 
 
 def test_a_confirm_without_activity_is_dropped_and_traced():
@@ -369,18 +411,18 @@ def test_a_confirm_without_activity_is_dropped_and_traced():
 
 
 def test_a_schedule_naming_a_planned_activity_is_dropped_and_traced():
-    entry = {'activity': 'P1', 'action': 'SCHEDULE', 'line': 'Book the demo.'}
-    plan, counts = _validate(_planned(entry, _confirm('P2')))
+    entry = {'activity': 'PA1', 'action': 'SCHEDULE', 'line': 'Book the demo.'}
+    plan, counts = _validate(_planned(entry, _confirm('PA2')))
 
-    assert [p['activity'] for p in plan['objective']['close']['planned']] == ['P2']
-    assert counts['inconsistent_planned_refs'] == ['P1']
+    assert [p['activity'] for p in plan['objective']['close']['planned']] == ['PA2']
+    assert counts['inconsistent_planned_refs'] == ['PA1']
 
 
 def test_the_same_activity_twice_is_ambiguous_both_dropped():
-    plan, counts = _validate(_planned(_confirm('P1'), _confirm('P1', 'Again.'), _confirm('P2')))
+    plan, counts = _validate(_planned(_confirm('PA1'), _confirm('PA1', 'Again.'), _confirm('PA2')))
 
-    assert [p['activity'] for p in plan['objective']['close']['planned']] == ['P2']
-    assert counts['ambiguous_planned_refs'] == ['P1', 'P1']
+    assert [p['activity'] for p in plan['objective']['close']['planned']] == ['PA2']
+    assert counts['ambiguous_planned_refs'] == ['PA1', 'PA1']
 
 
 # =============================================================================

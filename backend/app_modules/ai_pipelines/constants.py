@@ -618,9 +618,12 @@ PREP_CALL_BRING_BACK_KINDS = ('INFO', 'AGREEMENT')
 PREP_CALL_CLOSE_CONFIRM = 'CONFIRM'
 PREP_CALL_CLOSE_SCHEDULE = 'SCHEDULE'
 PREP_CALL_CLOSE_ACTIONS = (PREP_CALL_CLOSE_CONFIRM, PREP_CALL_CLOSE_SCHEDULE)
-# The ref of the n-th planned activity of the pack in the prompt (P1, P2...):
-# the activity's id is server side, never written in a prompt.
-PREP_CALL_PLANNED_REF_PREFIX = 'P'
+# The ref of the n-th planned activity of the pack in the prompt (PA1,
+# PA2...): the activity's id is server side, never written in a prompt. PA,
+# never P (the homonyms' LLM_PERSON_REF_FORMAT: "P1 Marc"), S (the steps,
+# NEXT_STEPS_STEP_REF_FORMAT) nor A / B / C (the plans): one prompt carries
+# them all (the S1/S2 collision of sprint 1).
+PREP_CALL_PLANNED_REF_FORMAT = 'PA{index}'
 PREP_CALL_DISCOVERY_KINDS = ('OPEN', 'CLOSED', 'REVALIDATE')
 # The objective a question serves, in the order the questions are asked
 # (server side: in the snapshot, read by the evaluation, not shown).

@@ -27,7 +27,7 @@ validate_plan_v3 (refonte v3, R2) validates the Game Plan v3
     PREP_CALL_DISCOVERY_MAX, close.planned <= PREP_CALL_CLOSE_PLANNED_MAX,
     plus the v2 ones; a last name of the roster;
   * close.planned.activity designates an activity of the pack's
-    planned_activities by its ref (P1, P2..., planned_activity_refs) —
+    planned_activities by its ref (PA1, PA2..., planned_activity_refs) —
     never guessed: a CONFIRM whose ref is not one of them (or null), a
     SCHEDULE naming one, an activity designated twice are DROPPED and traced;
     a kept entry carries the activity's id (server side, activity_id);

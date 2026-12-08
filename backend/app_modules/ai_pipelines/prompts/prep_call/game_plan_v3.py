@@ -34,7 +34,7 @@ from app_modules.ai_pipelines.constants import (
     PREP_CALL_EXPECTATIONS_MAX,
     PREP_CALL_LINE_MAX_WORDS,
     PREP_CALL_PLAN_LABELS,
-    PREP_CALL_PLANNED_REF_PREFIX,
+    PREP_CALL_PLANNED_REF_FORMAT,
 )
 
 from ..deal_health.diagnostic_v2 import _arr, _obj  # the strict-schema helpers
@@ -68,8 +68,9 @@ def _nullable_text(description):
 def planned_activity_refs(planned_activities):
     """
     The ref of each planned activity of the pack, in the pack's order (the
-    nearest first): {'P1': entry, 'P2': entry, ...}. The prompt shows the
-    ref (R3); the validator resolves close.planned.activity against it.
+    nearest first): {'PA1': entry, 'PA2': entry, ...}
+    (PREP_CALL_PLANNED_REF_FORMAT). The prompt shows the ref (R3); the
+    validator resolves close.planned.activity against it.
 
     Args:
         planned_activities: the pack's planned_activities (R1).
@@ -78,7 +79,7 @@ def planned_activity_refs(planned_activities):
         dict ref -> the pack's entry.
     """
     return {
-        f'{PREP_CALL_PLANNED_REF_PREFIX}{index}': entry
+        PREP_CALL_PLANNED_REF_FORMAT.format(index=index): entry
         for index, entry in enumerate(planned_activities or [], start=1)
     }
 
@@ -120,7 +121,7 @@ PREP_CALL_GAME_PLAN_V3_SCHEMA = {
                     _arr(_obj({
                         'activity': _nullable_text(
                             'CONFIRM: the ref of the planned activity, exactly as given in PLANNED '
-                            'ACTIVITIES (P1, P2...). SCHEDULE: null. Never invented.'
+                            'ACTIVITIES (PA1, PA2...). SCHEDULE: null. Never invented.'
                         ),
                         'action': _enum(
                             PREP_CALL_CLOSE_ACTIONS,
