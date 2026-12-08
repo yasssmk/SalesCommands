@@ -1,0 +1,208 @@
+{
+  "case": "agenda_planned",
+  "fictitious": true,
+  "description": "A CALL in TECHNICAL_FIT whose deal ALREADY has its next meeting planned (PA1): the close must CONFIRM PA1, not schedule another one.",
+  "account": {
+    "company_name": "Ostra Manufacturing",
+    "company_size": "500-1000"
+  },
+  "cycle": {
+    "name": "Ostra Manufacturing — maintenance planning",
+    "description": "Plan the preventive maintenance of the two plants."
+  },
+  "people": [
+    {
+      "first_name": "Jonas",
+      "last_name": "Mertens",
+      "job_title": "Maintenance manager",
+      "department": "Maintenance",
+      "role": "CHAMPION"
+    },
+    {
+      "first_name": "Elif",
+      "last_name": "Kaya",
+      "job_title": "IT manager",
+      "department": "IT",
+      "role": "INFLUENCER"
+    }
+  ],
+  "activities": [
+    {
+      "stage": "QUALIFICATION",
+      "type": "MEETING",
+      "status": "COMPLETED",
+      "days_ago": 21,
+      "title": "Discovery",
+      "participants": [
+        "Jonas"
+      ],
+      "outcome_notes": "Jonas: breakdowns stop the line because maintenance is planned on paper."
+    },
+    {
+      "stage": "TECHNICAL_FIT",
+      "type": "CALL",
+      "status": "PLANNED",
+      "days_ago": -2,
+      "title": "Technical fit call",
+      "participants": [
+        "Jonas",
+        "Elif"
+      ],
+      "prepare": true,
+      "description": "Check with Elif how the tool connects to the plant systems."
+    },
+    {
+      "stage": "SOLUTION_VALIDATION",
+      "type": "MEETING",
+      "status": "PLANNED",
+      "days_ago": -9,
+      "title": "Solution validation meeting",
+      "participants": [
+        "Jonas",
+        "Elif"
+      ],
+      "description": "Validate the solution with Jonas and Elif."
+    }
+  ],
+  "signals": {
+    "pain": [
+      {
+        "summary": "Breakdowns stop the line",
+        "what": "OPS",
+        "dimension": "TIME",
+        "source_quote": "breakdowns stop the line because maintenance is planned on paper"
+      }
+    ]
+  },
+  "deal_health": {
+    "global_reading": "Jonas carries the need; IT has not validated the connection yet.",
+    "dimensions": [
+      {
+        "key": "problem_recognized",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "felt_pain",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "impact_understood",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "desired_gain",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "urgency",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "willingness_to_act",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "solution_trust",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      }
+    ],
+    "summary": "Jonas carries the need; IT has not validated the connection yet.",
+    "strategic_conclusion": "Get IT to validate the connection to the plant systems.",
+    "objectives": {
+      "deal": "Unknown",
+      "next_activity": [
+        "Clear the open point with the decision-maker"
+      ]
+    },
+    "missing_info": [
+      {
+        "level": "TECHNICAL",
+        "item": "The connection to the plant systems",
+        "why_it_matters": "No pilot without it",
+        "suggested_question": "Which plant systems must the tool connect to?"
+      }
+    ],
+    "top_arguments": [
+      {
+        "target": "Jonas",
+        "arguments": [
+          {
+            "need": "fewer breakdowns",
+            "value": "the line keeps running",
+            "benefit": "fewer line stops",
+            "advantage": "maintenance planned ahead",
+            "feature": "preventive maintenance calendar"
+          }
+        ]
+      }
+    ],
+    "stakeholders": [],
+    "bant": {
+      "budget": {
+        "status": "unknown",
+        "reason": "Unknown"
+      },
+      "authority": {
+        "status": "suggested",
+        "reason": "Unknown"
+      },
+      "need": {
+        "status": "validated",
+        "reason": "Stated in the meetings."
+      },
+      "timeline": {
+        "status": "unknown",
+        "reason": "Unknown"
+      }
+    },
+    "needs_and_urgency": {
+      "status": "suggested",
+      "assessment": "The need is stated.",
+      "cost_of_inaction": "Unknown"
+    },
+    "credibility": {
+      "status": "unclear",
+      "assessment": "Unknown"
+    },
+    "fit_and_value": {
+      "status": "suggested",
+      "assessment": "The solution fits the stated need.",
+      "requirements": [],
+      "competitive_position": "Unknown"
+    },
+    "estimated_step": {
+      "step": "TECHNICAL_FIT",
+      "reason": "From the evidence."
+    }
+  },
+  "seller_profile": {
+    "company_description": "We build maintenance planning software for plants.",
+    "value_proposition": "Maintenance done before the breakdown.",
+    "customer_references": [],
+    "credibility_and_certifications": "",
+    "competitors_and_positioning": "",
+    "ideal_targets": "Manufacturers with several plants."
+  },
+  "products": [
+    {
+      "name": "Maintenance Planner",
+      "description": "Plans preventive maintenance.",
+      "value_proposition": "Maintenance done before the breakdown.",
+      "quantity": 2
+    }
+  ]
+}

@@ -1,0 +1,269 @@
+{
+  "case": "arguments_realistic",
+  "fictitious": true,
+  "description": "A realistic BUSINESS_CASE call: a deal health v2 with top arguments per person, complete stakeholder profiles, a seller profile with references and certifications, two products — every argument must come from them.",
+  "account": {
+    "company_name": "Kestrel Insurance",
+    "company_size": "1000-5000"
+  },
+  "cycle": {
+    "name": "Kestrel Insurance — claims intake",
+    "description": "Automate the intake of the motor claims."
+  },
+  "people": [
+    {
+      "first_name": "Hannah",
+      "last_name": "Okonkwo",
+      "job_title": "Claims operations lead",
+      "department": "Claims",
+      "role": "CHAMPION",
+      "profile": {
+        "conviction_state": "CHAMPION",
+        "convincing_metrics": "Claims handled per handler and the backlog at month end.",
+        "frustrations": "Her handlers retype every claim form into the claims system.",
+        "conviction_strategy": "Show her team their own claim forms read automatically.",
+        "communication_style": "Direct, wants concrete examples from her own claims."
+      }
+    },
+    {
+      "first_name": "Raj",
+      "last_name": "Malhotra",
+      "job_title": "Chief financial officer",
+      "department": "Finance",
+      "role": "ECONOMIC_BUYER",
+      "profile": {
+        "conviction_state": "SKEPTICAL",
+        "convincing_metrics": "Cost per claim and the payback of the project.",
+        "frustrations": "Past automation projects that never left the pilot.",
+        "conviction_strategy": "Lead with insurers of his size who went live, then the cost per claim.",
+        "communication_style": "Formal, numbers first, short meetings."
+      }
+    }
+  ],
+  "activities": [
+    {
+      "stage": "QUALIFICATION",
+      "type": "MEETING",
+      "status": "COMPLETED",
+      "days_ago": 50,
+      "title": "Discovery",
+      "participants": [
+        "Hannah"
+      ],
+      "outcome_notes": "Hannah: handlers retype every claim form; the backlog grows every month end."
+    },
+    {
+      "stage": "TECHNICAL_FIT",
+      "type": "MEETING",
+      "status": "COMPLETED",
+      "days_ago": 35,
+      "title": "Technical fit",
+      "participants": [
+        "Hannah"
+      ],
+      "outcome_notes": "The claims system accepts the import; IT validated the security questionnaire."
+    },
+    {
+      "stage": "SOLUTION_VALIDATION",
+      "type": "DEMO",
+      "status": "COMPLETED",
+      "days_ago": 20,
+      "title": "Demo on their forms",
+      "participants": [
+        "Hannah"
+      ],
+      "outcome_notes": "Hannah: the forms were read correctly; I need Raj convinced on the cost."
+    },
+    {
+      "stage": "BUSINESS_CASE",
+      "type": "CALL",
+      "status": "PLANNED",
+      "days_ago": -3,
+      "title": "Business case call",
+      "participants": [
+        "Hannah",
+        "Raj"
+      ],
+      "prepare": true,
+      "description": "Build the business case with Raj: cost per claim and references."
+    }
+  ],
+  "signals": {
+    "pain": [
+      {
+        "summary": "Claim forms retyped by hand",
+        "what": "OPS",
+        "dimension": "TIME",
+        "source_quote": "handlers retype every claim form"
+      }
+    ],
+    "objective": [
+      {
+        "summary": "A smaller backlog at month end",
+        "what": "OPS",
+        "dimension": "QUALITY",
+        "source_quote": "the backlog grows every month end"
+      }
+    ]
+  },
+  "deal_health": {
+    "global_reading": "Hannah is convinced; Raj doubts that automation leaves the pilot and wants the cost per claim.",
+    "dimensions": [
+      {
+        "key": "problem_recognized",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "felt_pain",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "impact_understood",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "desired_gain",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "urgency",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "willingness_to_act",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "solution_trust",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      }
+    ],
+    "summary": "Hannah is convinced; Raj doubts that automation leaves the pilot and wants the cost per claim.",
+    "strategic_conclusion": "Convince Raj with insurers who went live and the cost per claim.",
+    "objectives": {
+      "deal": "Unknown",
+      "next_activity": [
+        "Clear the open point with the decision-maker"
+      ]
+    },
+    "missing_info": [
+      {
+        "level": "BUSINESS",
+        "item": "The current cost per claim",
+        "why_it_matters": "The business case rests on it",
+        "suggested_question": "What does a claim cost you to process today?"
+      }
+    ],
+    "top_arguments": [
+      {
+        "target": "Hannah",
+        "arguments": [
+          {
+            "need": "no more retyping",
+            "value": "handlers on real cases",
+            "benefit": "a backlog under control at month end",
+            "advantage": "no manual entry of claim forms",
+            "feature": "automatic claim form reading"
+          }
+        ]
+      },
+      {
+        "target": "Raj",
+        "arguments": [
+          {
+            "need": "a lower cost per claim",
+            "value": "the same team handles more claims",
+            "benefit": "a lower cost per claim",
+            "advantage": "live in production, not a pilot",
+            "feature": "direct import into the claims system"
+          }
+        ]
+      }
+    ],
+    "stakeholders": [],
+    "bant": {
+      "budget": {
+        "status": "unknown",
+        "reason": "Unknown"
+      },
+      "authority": {
+        "status": "validated",
+        "reason": "Stated in the meetings."
+      },
+      "need": {
+        "status": "validated",
+        "reason": "Stated in the meetings."
+      },
+      "timeline": {
+        "status": "suggested",
+        "reason": "Unknown"
+      }
+    },
+    "needs_and_urgency": {
+      "status": "suggested",
+      "assessment": "The need is stated.",
+      "cost_of_inaction": "Unknown"
+    },
+    "credibility": {
+      "status": "unclear",
+      "assessment": "Unknown"
+    },
+    "fit_and_value": {
+      "status": "suggested",
+      "assessment": "The form reading and the import fit the claims process.",
+      "requirements": [],
+      "competitive_position": "Unknown"
+    },
+    "estimated_step": {
+      "step": "BUSINESS_CASE",
+      "reason": "From the evidence."
+    }
+  },
+  "seller_profile": {
+    "company_description": "We automate document intake for insurers.",
+    "value_proposition": "Claim forms read and imported without retyping.",
+    "customer_references": [
+      {
+        "name": "Harrow Mutual",
+        "context": "Motor insurer, 2 000 employees",
+        "result": "Took claim intake live in production across all its claims teams"
+      },
+      {
+        "name": "Sentry Life",
+        "context": "Life insurer",
+        "result": "Stopped retyping its claim forms"
+      }
+    ],
+    "credibility_and_certifications": "ISO 27001 certified.",
+    "competitors_and_positioning": "Unlike generic OCR tools, built for insurance claim forms.",
+    "ideal_targets": "Insurers with a claims backlog."
+  },
+  "products": [
+    {
+      "name": "Claims Reader",
+      "description": "Reads claim forms automatically.",
+      "value_proposition": "No more retyping of claim forms.",
+      "quantity": 1
+    },
+    {
+      "name": "Claims Connector",
+      "description": "Imports the read claims into the claims system.",
+      "value_proposition": "Claims ready in the claims system.",
+      "quantity": 1
+    }
+  ]
+}

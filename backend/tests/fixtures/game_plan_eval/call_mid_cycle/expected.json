@@ -17,5 +17,8 @@
     "Dupont",
     "Lefort",
     "Varga"
-  ]
+  ],
+  "close_expected": {
+    "schedule": true
+  }
 }

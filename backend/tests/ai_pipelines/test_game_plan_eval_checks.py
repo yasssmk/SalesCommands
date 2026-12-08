@@ -45,10 +45,17 @@ def _score(parsed, expected=_EXPECTED_PLAN, prompt='Nadia Marc IT', **kwargs):
                               expected=expected, **kwargs)
 
 
+# R4 — the v3 measures (tests/ai_pipelines/test_game_plan_eval_v3_measures.py):
+# not applicable to this v2 answer.
+_V3_ONLY = ('success', 'hook', 'expectations', 'discovery_count', 'discovery_serves',
+            'discovery_relevance', 'close_meeting', 'meeting_prescribed', 'planned', 'arguments')
+
+
 def test_a_correct_plan_passes_every_check():
     checks = scoring.checks(_score(_PLAN))
     assert checks['language'] is None and checks['subject'] is None      # not a message
-    assert all(v for k, v in checks.items() if k not in ('language', 'subject')), checks
+    assert all(checks[k] is None for k in _V3_ONLY), checks               # a v2 answer
+    assert all(v for k, v in checks.items() if k not in ('language', 'subject', *_V3_ONLY)), checks
 
 
 # =============================================================================

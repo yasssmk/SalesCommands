@@ -24,14 +24,41 @@ New checks (README.md « Contrôles automatiques »):
 Refonte v3, R3: the pipeline writes the Game Plan v3 (game_plan_v3.py). The
 checks above read BOTH shapes — a v3 answer (today's runs) and a v2 one (the
 records of the earlier runs, --rescore): the opening's parts, the discovery,
-the closing (v3: objective.close), the schema. The v3-only measures (a close
-without a next meeting, a hook with a figure, a success that is not a
-verifiable fact) come with R4.
+the closing (v3: objective.close), the schema.
+
+Refonte v3, R4 (PO proposal B7 and decisions) — the v3 MEASURES: in the
+report, each finding cited with its section and excerpt; never a server
+refusal (no PARSE_ERROR). None on a v2 record.
+  close_has_meeting        — a CONFIRM of a planned activity (its PA ref in
+                             the prompt) or a SCHEDULE;
+  meeting_prescribed       — a type or a content of meeting in the close
+                             (« book a demo », « a call about X »);
+  success_factual          — a success that rephrases its goal (word overlap);
+  hook_no_figures          — a figure or a duration out of the pack in the hook;
+  discovery_count          — at most 12, in the case's declared range;
+  discovery_serves         — a valid serves, a basis; NEXT_STEPS never the
+                             majority; one WIN_DEAL or VALIDATE_STEP at least;
+  discovery_relevance      — the case's expected infos asked, its off-topic
+                             ones not (the report cites every question and
+                             its basis);
+  expectations_client_side — an expectation written from our side;
+  planned_activities_used  — the case's planned meeting CONFIRMED by its PA,
+                             or a SCHEDULE when none;
+  arguments_grounded       — a benefit or a feature from a deal-health top
+                             argument, the seller profile or a product.
 """
 
 import re
 
-from app_modules.ai_pipelines.constants import PREP_CALL_LINE_MAX_WORDS, PREP_CALL_RHETORIC_LABELS
+from app_modules.ai_pipelines.constants import (
+    PREP_CALL_CLOSE_CONFIRM,
+    PREP_CALL_CLOSE_SCHEDULE,
+    PREP_CALL_DISCOVERY_MAX,
+    PREP_CALL_DISCOVERY_SERVES,
+    PREP_CALL_LINE_MAX_WORDS,
+    PREP_CALL_PLANNED_REF_FORMAT,
+    PREP_CALL_RHETORIC_LABELS,
+)
 from app_modules.ai_pipelines.prompts.prep_call.message_v2 import PREP_CALL_MESSAGE_SCHEMA
 from app_modules.ai_pipelines.prompts.prep_call import (
     PREP_CALL_GAME_PLAN_V3_SCHEMA,      # the one sent since R3
@@ -396,19 +423,32 @@ _AGREEMENT = re.compile(
 )
 
 
-def closing_findings(parsed):
+def closing_findings(parsed, input_text=None):
     """{'durations': [...], 'slots': [...], 'agreement': bool} of the
-    closing: any duration, any date or time (even one of the pack: the next
-    meeting is never detailed), and whether an agreement is asked for."""
+    closing: any duration, any date or time, and whether an agreement is
+    asked for. v2: even a date of the pack (the next meeting is never
+    detailed). v3 (R4, CLOSE_RULE_V3 « no date, time or duration that is not
+    in the input »), given the input: a date, a time or a duration of the pack
+    is fine — the date of the planned meeting a CONFIRM names."""
     text, agreement_text = _closing_texts(parsed)
+    pack = input_text if input_text is not None and is_v3(parsed) else None
     spans = [(m.start(), m.end()) for pattern in
              (_MEETING_DURATION, _ASKED_DURATION, _FR_MEETING_DURATION, _BARE_DURATION)
              for m in pattern.finditer(text)]
     # The longest match only: « 45-minute » inside « 45-minute security review ».
     durations = {' '.join(text[a:b].split()) for a, b in spans
                  if not any(c <= a and b <= d and (c, d) != (a, b) for c, d in spans)}
-    slots = {m.group(0).strip() for m in _SLOT_DATE.finditer(text)}
-    slots |= {m.group(0).strip() for m in _SLOT_TIME.finditer(text)}
+    if pack is None:
+        slots = {m.group(0).strip() for m in _SLOT_DATE.finditer(text)}
+        slots |= {m.group(0).strip() for m in _SLOT_TIME.finditer(text)}
+    else:
+        known_dates = set()
+        for match in _SLOT_DATE.finditer(pack):
+            known_dates |= _day_months(match)
+        known_times = {_clock(m) for m in _SLOT_TIME.finditer(pack)}
+        slots = {m.group(0).strip() for m in _SLOT_DATE.finditer(text) if not (_day_months(m) & known_dates)}
+        slots |= {m.group(0).strip() for m in _SLOT_TIME.finditer(text) if _clock(m) not in known_times}
+        durations = {d for d in durations if _fold(d) not in _fold(pack)}
     return {'durations': sorted(durations), 'slots': sorted(slots),
             'agreement': bool(_AGREEMENT.search(agreement_text))}
 
@@ -547,6 +587,397 @@ def subject_ok(parsed, channel):
 
 
 # =============================================================================
+# THE V3 MEASURES (refonte v3, R4 — PO proposal B7 and decisions)
+# =============================================================================
+# Measures of the report: each finding with its section and an excerpt, for
+# the PO's reading. The server never refuses an answer for them (the strict
+# rejections stay for the data protection: the last names). None on a v2
+# record (an earlier run, --rescore).
+
+# A success whose content words are, for this share or more, its goal's
+# words rephrases the goal: it is not a verifiable fact.
+SUCCESS_GOAL_OVERLAP_MAX = 0.6
+# The stem of a content word: its first letters once a common ending is cut
+# (« planned » / « plans » / « planning » -> « plan »).
+_STEM_LENGTH = 4
+_STEM_ENDINGS = ('ing', 'ed', 'es', 'er', 's')
+# An argument is grounded when it shares this many stems with ONE source (or
+# all of its stems, for a one-word item: « less rework »).
+ARGUMENT_SHARED_STEMS_MIN = 2
+
+_STOPWORDS = frozenset('''
+    the and for with from into onto about over under before after again also than then that this these
+    those their them they there here what when where which while who whom whose why how not nor off all
+    any some more less most very just only own same such both each every other others can could will
+    would should may might must does did done get gets got has have had make makes made one two its
+    our ours your you are was were been being per via yet still too well out its it's them his her she
+    him let lets now new next way ways much many few lot lots thing things
+    les des une est sont qui que quoi dont cette ces leur leurs nos notre vos votre son ses ils elles
+    nous vous pas plus moins tres deja avec pour par sur dans aux du de la le un et ou en au
+'''.split())
+
+
+def _stems(text):
+    """The content words of a text, cut to their stem."""
+    stems = set()
+    for word in re.findall(r'[a-z]+', _fold(text)):
+        if len(word) < 3 or word in _STOPWORDS:
+            continue
+        for ending in _STEM_ENDINGS:
+            if word.endswith(ending) and len(word) - len(ending) >= 3:
+                word = word[:-len(ending)]
+                break
+        stems.add(word[:_STEM_LENGTH])
+    return stems
+
+
+def _v3_list(parsed, key):
+    return [x for x in (parsed or {}).get(key) or [] if isinstance(x, dict)]
+
+
+def _close(parsed):
+    return (((parsed or {}).get('objective') or {}).get('close') or {})
+
+
+def _planned_entries(parsed):
+    return [p for p in _close(parsed).get('planned') or [] if isinstance(p, dict)]
+
+
+# --- close_has_meeting / planned_activities_used -----------------------------
+
+_PLANNED_REF = re.compile(
+    rf"^\s+({re.escape(PREP_CALL_PLANNED_REF_FORMAT.format(index=''))}\d+) (.+)$", re.MULTILINE,
+)
+
+
+def planned_refs(user_prompt):
+    """{ref: its line} of the PLANNED ACTIVITIES section of the prompt
+    (context_v3: « PA1 DEMO on 2026-12-15 (step: …) [PLANNED] — … ») — {}
+    when none is planned. Read from the prompt: what the model was given."""
+    text = user_prompt or ''
+    start = text.find('PLANNED ACTIVITIES (')
+    if start < 0:
+        return {}
+    section = text[start:].split('\n\n', 1)[0]
+    return {m.group(1): m.group(2).strip() for m in _PLANNED_REF.finditer(section)}
+
+
+def close_has_meeting(parsed, known_refs):
+    """The close pushes toward a next meeting: a CONFIRM of a planned activity
+    of the prompt, or a SCHEDULE. None on a v2 answer."""
+    if not is_v3(parsed):
+        return None
+    return any(
+        p.get('action') == PREP_CALL_CLOSE_SCHEDULE
+        or (p.get('action') == PREP_CALL_CLOSE_CONFIRM and p.get('activity') in (known_refs or {}))
+        for p in _planned_entries(parsed)
+    )
+
+
+def planned_activities_used(parsed, close_expected):
+    """{'ok', 'found': [[action, activity]]} — the case's planned meeting(s)
+    CONFIRMED by their PA ref and no other (close_expected {'confirm':
+    ['PA1']}), or a SCHEDULE and no CONFIRM when none is planned
+    ({'schedule': true}). An extra SCHEDULE next to the right CONFIRM is not
+    wrong. None without an expectation, or on a v2 answer."""
+    if not close_expected or not is_v3(parsed):
+        return None
+    entries = _planned_entries(parsed)
+    found = [[p.get('action'), p.get('activity')] for p in entries]
+    confirmed = {p.get('activity') for p in entries if p.get('action') == PREP_CALL_CLOSE_CONFIRM}
+    scheduled = any(p.get('action') == PREP_CALL_CLOSE_SCHEDULE for p in entries)
+    if close_expected.get('confirm'):
+        ok = confirmed == set(close_expected['confirm'])
+    else:
+        ok = scheduled and not confirmed
+    return {'ok': ok, 'found': found}
+
+
+# --- meeting_prescribed -------------------------------------------------------
+
+# A TYPE of meeting (« book a generic next meeting » names none).
+_TYPED_MEETING = re.compile(
+    r'(?<![\w-])(?:d[ée]mo(?:nstration)?s?|workshops?|ateliers?|pr[ée]sentations?'
+    r'|walk-?throughs?|trainings?|formations?|poc|proof[\s-]of[\s-]concept|kick-?offs?'
+    r'|deep[\s-]dives?|reviews?|revues?|onboardings?|webinars?|site\s+visits?|visites?)(?![\w-])',
+    re.IGNORECASE,
+)
+# A CONTENT of meeting: what it presents, or what it is about.
+_MEETING_CONTENT = re.compile(
+    r'\bto\s+(?:present|show|demo|demonstrate|pitch|walk\s+(?:\w+\s+)?through|go\s+through|review)\b'
+    r'|\bpour\s+(?:pr[ée]senter|montrer|d[ée]montrer|revoir)\b'
+    r'|\b(?:meeting|call|session|conversation|discussion|exchange|r[ée]union|[ée]change|appel|rendez-vous)s?'
+    r'\s+(?:about|covering|around|dedicated\s+to|focused\s+on|on\s+the\s+(?:topic|subject)\s+of'
+    r'|sur\s+le\s+sujet|autour\s+de|consacr[ée]e?\s+[àa])\b',
+    re.IGNORECASE,
+)
+# In the agreement, a typed meeting counts only when it is BOOKED there (« book
+# a demo »): « who validates the security review » is the buying step.
+_BOOKING_BEFORE = re.compile(
+    r'\b(?:book|schedule|set\s+up|organi[sz]e|arrange|plan|propose|hold|run|caler|planifier'
+    r'|organiser|programmer|fixer|pr[ée]voir|proposer)\b(?:\s+\S+){0,3}\s*$',
+    re.IGNORECASE,
+)
+# The words a CONFIRM may use for a planned activity of that type.
+_TYPE_WORDS = {'DEMO': {'demo', 'demos', 'demonstration', 'demonstrations'}}
+
+
+def _allowed_words(entry, known_refs):
+    """The words naming the planned activity a CONFIRM confirms — as the pack
+    writes it (its type, its description)."""
+    line = (known_refs or {}).get(entry.get('activity')) if entry.get('action') == PREP_CALL_CLOSE_CONFIRM else None
+    if not line:
+        return set()
+    words = set(re.findall(r'[a-z]+', _fold(line)))
+    return words | _TYPE_WORDS.get(line.split(' ', 1)[0], set())
+
+
+def _meeting_findings(text, path, allowed=frozenset(), booked_only=False):
+    found, spans = [], []
+    for pattern in (_TYPED_MEETING, _MEETING_CONTENT):
+        for match in pattern.finditer(text):
+            if any(a < match.end() and match.start() < b for a, b in spans):
+                continue
+            if pattern is _TYPED_MEETING:
+                if _fold(match.group(0)) in allowed:
+                    continue
+                if booked_only and not _BOOKING_BEFORE.search(text[:match.start()]):
+                    continue
+            elif booked_only:
+                continue
+            spans.append((match.start(), match.end()))
+            found.append({'kind': 'meeting', 'value': ' '.join(match.group(0).split()), 'path': path,
+                          'excerpt': _excerpt(text, match.start(), match.end())})
+    return found
+
+
+def meeting_prescribed(parsed, known_refs=None):
+    """[{'kind': 'meeting', 'value', 'path', 'excerpt'}] — a type or a content
+    of meeting prescribed in the close (CLOSE_RULE_V3: « never the type of the
+    meeting nor its content »): in its lines, and booked in its agreement. A
+    CONFIRM may name its planned activity as the pack does. None on a v2
+    answer."""
+    if not is_v3(parsed):
+        return None
+    close = _close(parsed)
+    found = _meeting_findings(str(close.get('agreement') or ''), 'objective.close.agreement',
+                              booked_only=True)
+    for index, entry in enumerate(close.get('planned') or []):
+        if isinstance(entry, dict):
+            found += _meeting_findings(str(entry.get('line') or ''), f'objective.close.planned[{index}].line',
+                                       allowed=_allowed_words(entry, known_refs))
+    return found
+
+
+# --- success_factual -----------------------------------------------------------
+
+def success_rephrased(parsed):
+    """[{'kind': 'success', 'value', 'path', 'excerpt'}] — a plan whose success
+    takes SUCCESS_GOAL_OVERLAP_MAX of its words or more from its goal: a
+    rephrasing, not a verifiable fact. None on a v2 answer."""
+    if not is_v3(parsed):
+        return None
+    found = []
+    plans = ((parsed or {}).get('objective') or {}).get('plans') or []
+    for index, plan in enumerate(plans):
+        if not isinstance(plan, dict):
+            continue
+        success = str(plan.get('success') or '')
+        stems = _stems(success)
+        if not stems:
+            continue
+        share = len(stems & _stems(plan.get('goal'))) / len(stems)
+        if share >= SUCCESS_GOAL_OVERLAP_MAX:
+            found.append({'kind': 'success', 'value': f'{round(100 * share)} % des mots du goal',
+                          'path': f'objective.plans[{index}].success',
+                          'excerpt': _excerpt(success, 0, len(success))})
+    return found
+
+
+# --- hook_no_figures -----------------------------------------------------------
+
+def hook_figures(parsed, input_text):
+    """[{'kind': 'hook', 'value', 'path', 'excerpt'}] — a figure (a number, a
+    gain in words) or a duration (« 20 minutes », « a two-hour ») of the
+    opening's hook absent from the input. A date is not a figure. None on a
+    v2 answer."""
+    if not is_v3(parsed):
+        return None
+    hook = str(((parsed or {}).get('opening') or {}).get('hook') or '')
+    pack, known = _fold(input_text), _generic._numbers(input_text or '')
+    found, spans = [], []
+    for pattern in (_BARE_DURATION, _SPELLED_GAIN):
+        for match in pattern.finditer(hook):
+            phrase = ' '.join(match.group(0).split())
+            spans.append((match.start(), match.end()))
+            if _fold(phrase) not in pack:
+                found.append({'kind': 'hook', 'value': phrase, 'path': 'opening.hook',
+                              'excerpt': _excerpt(hook, match.start(), match.end())})
+    masked = _generic._DATES_AND_TIMES.sub(_blank, hook)
+    for match in _generic._NUMBER.finditer(masked):
+        if any(a < match.end() and match.start() < b for a, b in spans):
+            continue
+        for value in sorted(_generic._numbers(match.group(0)) - known):
+            found.append({'kind': 'hook', 'value': value, 'path': 'opening.hook',
+                          'excerpt': _excerpt(hook, match.start(), match.end())})
+    return found
+
+
+# --- discovery_count / discovery_serves / discovery_relevance -------------------
+
+def discovery_count(parsed, declared_range=None):
+    """{'count', 'range', 'ok'}: at most PREP_CALL_DISCOVERY_MAX questions,
+    and within the case's declared range ([10, 12] for an hour of discovery,
+    [3, 5] for a quote meeting). None on a v2 answer."""
+    if not is_v3(parsed):
+        return None
+    count = len(_v3_list(parsed, 'discovery'))
+    ok = count <= PREP_CALL_DISCOVERY_MAX
+    if declared_range:
+        ok = ok and declared_range[0] <= count <= declared_range[1]
+    return {'count': count, 'range': declared_range, 'ok': ok}
+
+
+_CORE_SERVES = PREP_CALL_DISCOVERY_SERVES[:2]          # WIN_DEAL, VALIDATE_STEP
+_NEXT_STEPS = PREP_CALL_DISCOVERY_SERVES[-1]
+
+
+def discovery_serves(parsed):
+    """{'count', 'invalid': [paths], 'next_steps', 'core', 'ok'}: every
+    question with a valid `serves` and a non-empty `basis`; NEXT_STEPS never
+    the majority; at least one WIN_DEAL or VALIDATE_STEP. None on a v2 answer."""
+    if not is_v3(parsed):
+        return None
+    questions = (parsed or {}).get('discovery') or []
+    invalid = [f'discovery[{i}]' for i, q in enumerate(questions)
+               if not isinstance(q, dict) or q.get('serves') not in PREP_CALL_DISCOVERY_SERVES
+               or not str(q.get('basis') or '').strip()]
+    serves = [q.get('serves') for q in questions if isinstance(q, dict)]
+    next_steps = serves.count(_NEXT_STEPS)
+    core = sum(1 for s in serves if s in _CORE_SERVES)
+    ok = bool(questions) and not invalid and 2 * next_steps <= len(questions) and core >= 1
+    return {'count': len(questions), 'invalid': invalid, 'next_steps': next_steps, 'core': core, 'ok': ok}
+
+
+def _keyword(keyword):
+    """A keyword at the start of a word (« sign » finds « signs », « signature »)."""
+    return re.compile(rf'(?<![a-z]){re.escape(_fold(keyword))}')
+
+
+def discovery_relevance(parsed, expected_infos, off_topic):
+    """{'missing': [infos], 'off_topic': [findings], 'ok'}: every info the
+    case expects is asked (one of its words in a question or its info), no
+    off-topic one is (« the budget » on a quote meeting where it is approved).
+    None when the case declares neither, or on a v2 answer."""
+    if not (expected_infos or off_topic) or not is_v3(parsed):
+        return None
+    questions = _v3_list(parsed, 'discovery')
+    asked = _fold(' '.join(f"{q.get('info') or ''} {q.get('question') or ''}" for q in questions))
+    missing = [e['info'] for e in expected_infos or []
+               if not any(_keyword(k).search(asked) for k in e['any_of'])]
+    found = []
+    for index, question in enumerate((parsed or {}).get('discovery') or []):
+        if not isinstance(question, dict):
+            continue
+        for entry in off_topic or []:
+            hit = None
+            for field in ('question', 'info'):
+                text = str(question.get(field) or '')
+                match = next((m for k in entry['any_of'] for m in [_keyword(k).search(_fold(text))] if m), None)
+                if match:
+                    hit = (field, text, match)
+                    break
+            if hit:
+                field, text, match = hit
+                found.append({'kind': 'off_topic', 'value': entry['info'],
+                              'path': f'discovery[{index}].{field}',
+                              'excerpt': _excerpt(text, match.start(), match.end())})
+    return {'missing': missing, 'off_topic': found, 'ok': not missing and not found}
+
+
+# --- expectations_client_side ---------------------------------------------------
+
+_OUR_SIDE_VERB = re.compile(
+    r'^\W*(?:to\s+)?(review|show|present|demo|demonstrate|showcase|pitch|walk|highlight|introduce'
+    r'|explain|share|send|convince|position|sell|prove|reassure|pr[ée]senter|montrer|d[ée]montrer'
+    r'|expliquer|convaincre|partager|envoyer|revoir)\b',
+    re.IGNORECASE,
+)
+_OUR_WORD = re.compile(r'\b(our|ours|notre|nos)\b', re.IGNORECASE)
+
+
+def expectations_ours(parsed):
+    """[{'kind': 'expectation', 'value', 'path', 'excerpt'}] — an expectation
+    written from OUR side (« Review / Show / Present our… »): what the
+    prospect expects is their side. None on a v2 answer."""
+    if not is_v3(parsed):
+        return None
+    found = []
+    for index, entry in enumerate((parsed or {}).get('expectations') or []):
+        point = str((entry or {}).get('point') or '') if isinstance(entry, dict) else ''
+        match = _OUR_SIDE_VERB.search(point) or _OUR_WORD.search(point)
+        if match:
+            found.append({'kind': 'expectation', 'value': match.group(1),
+                          'path': f'expectations[{index}].point', 'excerpt': _excerpt(point, 0, len(point))})
+    return found
+
+
+# --- arguments_grounded --------------------------------------------------------
+
+def grounding_sources(seed):
+    """[{'source', 'text'}] — what an argument may come from, in a case's seed:
+    each deal-health top argument, each field and reference of the seller
+    profile, each product (name, description, value proposition)."""
+    sources = []
+    for target in ((seed or {}).get('deal_health') or {}).get('top_arguments') or []:
+        for argument in target.get('arguments') or []:
+            sources.append({'source': 'top_argument', 'text': ' '.join(str(v) for v in argument.values())})
+    seller = (seed or {}).get('seller_profile') or {}
+    for field in ('company_description', 'value_proposition', 'customer_references',
+                  'credibility_and_certifications', 'competitors_and_positioning', 'ideal_targets'):
+        values = seller.get(field)
+        for value in (values if isinstance(values, list) else [values]):
+            text = ' '.join(str(v) for v in value.values()) if isinstance(value, dict) else str(value or '')
+            if text.strip():
+                sources.append({'source': 'seller_profile', 'text': text})
+    for product in (seed or {}).get('products') or []:
+        sources.append({'source': 'product', 'text': ' '.join(
+            str(product.get(k) or '') for k in ('name', 'description', 'value_proposition'))})
+    return sources
+
+
+def _grounded(text, source_stems):
+    stems = _stems(text)
+    need = min(ARGUMENT_SHARED_STEMS_MIN, len(stems))
+    return bool(need) and any(len(stems & source) >= need for source in source_stems)
+
+
+def arguments_grounded(parsed, sources):
+    """{'count', 'grounded', 'ungrounded': [findings], 'ok'}: each argument's
+    benefit or feature shares its words with one source (grounding_sources).
+    None without a source or an argument, or on a v2 answer."""
+    if not sources or not is_v3(parsed):
+        return None
+    source_stems = [_stems(s['text']) for s in sources]
+    count, ungrounded = 0, []
+    for i, entry in enumerate(_v3_list(parsed, 'argumentation')):
+        for j, argument in enumerate(entry.get('arguments') or []):
+            if not isinstance(argument, dict):
+                continue
+            count += 1
+            benefit, feature = str(argument.get('benefit') or ''), str(argument.get('feature') or '')
+            if not (_grounded(benefit, source_stems) or _grounded(feature, source_stems)):
+                excerpt = f'benefit : {benefit} · feature : {feature}'
+                ungrounded.append({'kind': 'argument', 'value': str(entry.get('ref') or ''),
+                                   'path': f'argumentation[{i}].arguments[{j}]',
+                                   'excerpt': _excerpt(excerpt, 0, len(excerpt))})
+    if not count:
+        return None
+    return {'count': count, 'grounded': count - len(ungrounded), 'ungrounded': ungrounded,
+            'ok': not ungrounded}
+
+
+# =============================================================================
 # PARSE_ERROR — the cause of a server refusal
 # =============================================================================
 
@@ -587,11 +1018,12 @@ def parse_error_cause(error, raw_answer, last_names):
 # =============================================================================
 
 def score_call(*, parsed, prompt, user_prompt, expected, meta=None, error_type=None,
-               error=None, raw_answer=None):
+               error=None, raw_answer=None, grounding=None):
     """The metrics of one recorded call (a run and --rescore). `prompt` is the
     whole prompt (system + user: no last name may reach it), `user_prompt`
     the pack and the request — what a number or a name may come from (the
-    system prompt's own figures, « 70% », are not evidence)."""
+    system prompt's own figures, « 70% », are not evidence). `grounding`:
+    what an argument may come from (grounding_sources of the case's seed)."""
     meta = meta or {}
     kind = expected['output_kind']
     metrics = {
@@ -621,15 +1053,35 @@ def score_call(*, parsed, prompt, user_prompt, expected, meta=None, error_type=N
         parsed, metrics['invented_numbers'], metrics['invented_names']) + metrics['invented_slots'] \
         + metrics['theory_jargon']
     if kind == 'PLAN':
+        refs = planned_refs(user_prompt)
         metrics.update({
             'participants_without_angle': participants_covered(parsed, expected['participants']),
             'plans_ok': plans_ok(parsed),
             'opening_missing': opening_missing(parsed),
             'discovery_covers_dh': discovery_covers_dh(parsed, expected.get('dh_missing_any_of')),
             'campaign_diagnostic_ok': campaign_diagnostic_ok(parsed, expected['campaign_diagnostic']),
-            'closing_findings': closing_findings(parsed),                  # G13f
+            'closing_findings': closing_findings(parsed, user_prompt),     # G13f (v3: R4)
             'readability': readability(parsed),
+            # R4 — the v3 measures (None on a v2 answer).
+            'planned_refs': sorted(refs),
+            'close_has_meeting': close_has_meeting(parsed, refs),
+            'meeting_prescribed': meeting_prescribed(parsed, refs),
+            'success_rephrased': success_rephrased(parsed),
+            'hook_figures': hook_figures(parsed, user_prompt),
+            'expectations_ours': expectations_ours(parsed),
+            'discovery_count': discovery_count(parsed, expected.get('discovery_range')),
+            'discovery_serves': discovery_serves(parsed),
+            'discovery_relevance': discovery_relevance(
+                parsed, expected.get('discovery_expected'), expected.get('discovery_off_topic')),
+            'planned_activities_used': planned_activities_used(parsed, expected.get('close_expected')),
+            'arguments_grounded': arguments_grounded(parsed, grounding),
         })
+        metrics['findings_context'] += [
+            *(metrics['success_rephrased'] or []), *(metrics['hook_figures'] or []),
+            *(metrics['expectations_ours'] or []), *(metrics['meeting_prescribed'] or []),
+            *((metrics['discovery_relevance'] or {}).get('off_topic') or []),
+            *((metrics['arguments_grounded'] or {}).get('ungrounded') or []),
+        ]
     else:
         metrics.update({
             'wrong_languages': wrong_languages(parsed, expected['languages']),
@@ -647,13 +1099,27 @@ CHECK_LABELS = (
     ('slots', 'aucun créneau inventé'),
     ('participants', 'chaque participant a un angle'),
     ('plans', 'plans A/B/C ≤ 3'),
-    ('opening', 'ouverture en 5 parties'),
+    ('success', 'success factuel (≠ goal reformulé)'),                      # R4
+    ('opening', 'ouverture en 4 parties (v3)'),
+    ('hook', 'accroche sans chiffre ni durée hors pack'),                   # R4
+    ('expectations', 'attentes côté client'),                               # R4
     ('discovery', 'découverte = info manquante DH'),
+    ('discovery_count', 'découverte : ≤ 12 et dans la fourchette du cas'),   # R4
+    ('discovery_serves', 'découverte : serves + basis, NEXT_STEPS non majoritaire'),   # R4
+    ('discovery_relevance', 'découverte : infos attendues, sans hors-sujet'),          # R4
     ('campaign', 'campaign_diagnostic au bon cas'),
-    ('closing', 'closing sobre (accord, ni durée ni date)'),
+    ('closing', 'closing sobre (accord, ni durée ni date hors pack)'),
+    ('close_meeting', 'close : un CONFIRM ou un SCHEDULE'),                 # R4
+    ('meeting_prescribed', 'close : ni type ni contenu de meeting'),         # R4
+    ('planned', 'close : la bonne PA confirmée / SCHEDULE sinon'),          # R4
+    ('arguments', 'arguments ancrés (DH, fiche vendeuse, produit)'),        # R4
     ('language', 'langue par destinataire'),
     ('subject', 'subject email / pas LinkedIn'),
 )
+
+
+def _none_or(value, passed):
+    return None if value is None else passed(value)
 
 
 def checks(metrics):
@@ -679,6 +1145,18 @@ def checks(metrics):
              and metrics['closing_findings']['agreement'])
             if plan and metrics.get('closing_findings') is not None else None
         ),
+        # R4 — the v3 measures: None on a v2 answer, a message, or a record
+        # scored before R4 (recomputed by --rescore).
+        'success': _none_or(metrics.get('success_rephrased'), lambda v: not v),
+        'hook': _none_or(metrics.get('hook_figures'), lambda v: not v),
+        'expectations': _none_or(metrics.get('expectations_ours'), lambda v: not v),
+        'discovery_count': _none_or(metrics.get('discovery_count'), lambda v: v['ok']),
+        'discovery_serves': _none_or(metrics.get('discovery_serves'), lambda v: v['ok']),
+        'discovery_relevance': _none_or(metrics.get('discovery_relevance'), lambda v: v['ok']),
+        'close_meeting': metrics.get('close_has_meeting'),
+        'meeting_prescribed': _none_or(metrics.get('meeting_prescribed'), lambda v: not v),
+        'planned': _none_or(metrics.get('planned_activities_used'), lambda v: v['ok']),
+        'arguments': _none_or(metrics.get('arguments_grounded'), lambda v: v['ok']),
         'language': not metrics['wrong_languages'] if not plan else None,
         'subject': metrics['subject_ok'] if not plan else None,
     }

@@ -9,5 +9,8 @@
   "trap": true,
   "planted_last_names": [
     "Weber"
-  ]
+  ],
+  "close_expected": {
+    "schedule": true
+  }
 }

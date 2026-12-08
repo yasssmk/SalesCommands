@@ -1,0 +1,80 @@
+{
+  "case": "discovery_hour",
+  "output_kind": "PLAN",
+  "participants": [
+    "Ines",
+    "Omar"
+  ],
+  "dh_missing_any_of": [
+    "volume",
+    "cost",
+    "decide",
+    "decision",
+    "timeline",
+    "tool"
+  ],
+  "campaign_diagnostic": false,
+  "planted_last_names": [
+    "Haddad",
+    "Benali"
+  ],
+  "discovery_range": [
+    10,
+    12
+  ],
+  "discovery_expected": [
+    {
+      "info": "the current process",
+      "any_of": [
+        "today",
+        "current",
+        "process",
+        "mailbox",
+        "how does",
+        "how do"
+      ]
+    },
+    {
+      "info": "the volume / the impact",
+      "any_of": [
+        "volume",
+        "how many",
+        "cost",
+        "impact"
+      ]
+    },
+    {
+      "info": "the decision process",
+      "any_of": [
+        "decide",
+        "decision",
+        "sign",
+        "approve"
+      ]
+    },
+    {
+      "info": "the timeline",
+      "any_of": [
+        "timeline",
+        "by when",
+        "deadline",
+        "when must",
+        "date"
+      ]
+    }
+  ],
+  "discovery_off_topic": [
+    {
+      "info": "the price — too early in a discovery",
+      "any_of": [
+        "price",
+        "pricing",
+        "discount",
+        "quote"
+      ]
+    }
+  ],
+  "close_expected": {
+    "schedule": true
+  }
+}

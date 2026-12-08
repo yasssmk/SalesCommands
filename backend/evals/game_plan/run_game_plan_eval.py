@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 """
 Game Plan — evaluate, on the REAL LLM, the models of the Game Plan (prep
-call) on 6 FICTITIOUS cases whose truth is written in advance (sprint 2 Game
-Plan, G13).
+call) on 11 FICTITIOUS cases whose truth is written in advance (sprint 2 Game
+Plan, G13; refonte v3, R4: the Game Plan v3, its measures and 5 more cases).
 
 Standalone evaluation script. NOT part of the product: it lives outside
 app_modules/, nothing imports it, and it leaves nothing in the database —
@@ -21,10 +21,11 @@ Real path, end to end:
     campaign's sequence, as tests/ai_pipelines/test_prep_call_campaign_context
     does); the prepared activity is checked eligible (G3) before any call;
   * each call runs what POST prep-call/run/ runs: the REAL
-    PrepInputPackAssembler (pack v2) and PrepCallPipeline(provider=...).run()
-    — prompts v2, the strict schema of the output kind (plan / message), the
-    server-side validation — with the model / max_tokens / timeout / effort
-    of the PROVIDER_CONFIG entry of the cell;
+    PrepInputPackAssembler (pack v2, its planned activities) and
+    PrepCallPipeline(provider=...).run() — a plan: prompts v3 and the Game
+    Plan v3 schema; a message: prompts v2.3 / v2 — the server-side
+    validation, with the model / max_tokens / timeout / effort of the
+    PROVIDER_CONFIG entry of the cell;
   * the matrix: models only, the pack v2 as it is (no format axis):
     openai_prep_call (the production entry — gpt-5.6-terra since G13b, model
     X) and openai_prep_call_challenger (gpt-4o-mini, declared for the
@@ -44,8 +45,8 @@ Output (one folder per run, see --out; a non-empty folder is refused):
                              outputs side by side
 
 Usage (from backend/, with OPENAI_API_KEY in backend/salescommands/.env):
-  python evals/game_plan/run_game_plan_eval.py                 # 6 cases x 2 models = 12 calls
-  python evals/game_plan/run_game_plan_eval.py --n 3           # 3 calls per cell
+  python evals/game_plan/run_game_plan_eval.py                 # 11 cases x 2 models = 22 calls
+  python evals/game_plan/run_game_plan_eval.py --models openai_prep_call --n 2   # model X: 22 calls
   python evals/game_plan/run_game_plan_eval.py --only trap_no_figures
   python evals/game_plan/run_game_plan_eval.py --models openai_prep_call claude_prep_call
   python evals/game_plan/run_game_plan_eval.py --dry-run       # no API call
@@ -183,8 +184,9 @@ def _seller_profile(seed, user, tenant):
 
 def _cycle_case(seed, tenant, user, account, contacts):
     """The activities by create_with_entities (the first creates the cycle
-    inline, with its auto-created steps), the people (validated People signal
-    + stakeholder, a manual profile language), the stakeholders without
+    inline, with its auto-created steps), the people (stakeholder + its
+    validated People signal affiliated, a manual profile: language and, R4,
+    the other fields), the stakeholders without
     contact, the signals, the products, the deal-health snapshot."""
     from app_modules.activities.constants import ActivityStatus
     from app_modules.activities.services.activity_creation_service import ActivityCreationService
@@ -192,6 +194,7 @@ def _cycle_case(seed, tenant, user, account, contacts):
     from app_modules.decision_cycles.models import DealHealthSnapshot, DealProduct, Stakeholder
     from app_modules.decision_cycles.services.stakeholder_service import (
         apply_manual_profile,
+        attach_signal,
         get_or_create_contact_stakeholder,
     )
     from app_modules.product_catalog.models import ProductCatalog
@@ -234,15 +237,24 @@ def _cycle_case(seed, tenant, user, account, contacts):
         if person.get('stakeholder') is False:
             continue
         contact = contacts[f"{person['first_name']} {person['last_name']}"]
+        stakeholder = get_or_create_contact_stakeholder(cycle, contact, user)
         if person.get('role'):
-            signals.PeopleSignal(
+            people_signal = signals.PeopleSignal(
                 account=account, decision_cycle=cycle, target_contact=contact,
                 source=SignalSource.MANUAL, status=SignalStatus.VALIDATED,
                 role=person['role'], confidence=1.0,
-            ).save(user=user, client_id=tenant.id)
-        stakeholder = get_or_create_contact_stakeholder(cycle, contact, user)
+            )
+            people_signal.save(user=user, client_id=tenant.id)
+            # R4 — affiliated by the standard path: the role becomes the
+            # stakeholder's current_signal, read by the prompt (before R4 the
+            # signal stayed unaffiliated and no role reached the prompt).
+            attach_signal(people_signal, stakeholder)
         if person.get('language'):
             apply_manual_profile(stakeholder, PROFILE_COMMUNICATION_LANGUAGE, person['language'], user)
+        # R4 — a complete profile (conviction, metrics, frustrations,
+        # strategy, style), entered as a rep does.
+        for field, value in (person.get('profile') or {}).items():
+            apply_manual_profile(stakeholder, field, value, user)
 
     for spec in seed.get('stakeholders_without_contact') or []:
         stakeholder = Stakeholder(decision_cycle=cycle, full_name=spec['full_name'])
@@ -344,12 +356,52 @@ def create_case(case):
 # DRY RUN — no API call
 # =============================================================================
 
+# The filler topics of a dry discovery that must reach the case's lower
+# bound (an hour of discovery): none is an off-topic word of a case.
+_DRY_TOPICS = ('the team', 'the current tools', 'their priorities', 'the people involved', 'the risks',
+               'the success criteria', 'the constraints', 'the users', 'the reporting', 'the workload')
+
+
+def _dry_discovery(expected):
+    """As many questions as the case's lower bound: the deal health's missing
+    info first, the expected infos, then filler topics; serves in turn
+    WIN_DEAL / VALIDATE_STEP / NEXT_STEPS (never a NEXT_STEPS majority)."""
+    keyword = (expected.get('dh_missing_any_of') or ['budget'])[0]
+    words = [keyword]
+    for entry in expected.get('discovery_expected') or []:
+        if entry['any_of'][0] not in words:
+            words.append(entry['any_of'][0])
+    low = (expected.get('discovery_range') or [1])[0]
+    words += list(_DRY_TOPICS[:max(0, low - len(words))])
+    serves = ('WIN_DEAL', 'VALIDATE_STEP', 'NEXT_STEPS')
+    return [
+        {'info': f'The {keyword} point', 'question': f'Where does the {keyword} stand?', 'kind': 'OPEN',
+         'serves': 'WIN_DEAL', 'basis': 'A gap of the deal health.'} if index == 0 else
+        {'info': f'About {word}', 'question': f'Can you tell me about {word}?', 'kind': 'OPEN',
+         'serves': serves[index % 3], 'basis': 'A criterion of the step.'}
+        for index, word in enumerate(words)
+    ]
+
+
+def _dry_arguments(case, expected):
+    """One argument per participant, its words taken from the case's first
+    grounding source (a top argument, the seller profile, a product)."""
+    sources = scoring.grounding_sources(_seed(case))
+    text = ' '.join(sources[0]['text'].split()[:8]) if sources else 'The planning engine.'
+    return [{'ref': ref, 'arguments': [{'benefit': text, 'advantage': 'No manual rework.', 'feature': text}]}
+            for ref in expected['participants']]
+
+
 def _dry_plan(case, expected):
     """A valid plan v3 built from the case's truth (refonte v3, R3: the
-    pipeline validates v3). Its close SCHEDULES the next meeting: no planned
-    activity ref, valid whatever the seed's agenda."""
+    pipeline validates v3; R4: as many questions as the case expects, its
+    planned meeting CONFIRMED by its ref — else the next one SCHEDULED —,
+    arguments from its sources)."""
     first = expected['participants'][0]
-    keyword = (expected.get('dh_missing_any_of') or ['budget'])[0]
+    confirm = (expected.get('close_expected') or {}).get('confirm')
+    planned = ([{'activity': ref, 'action': 'CONFIRM', 'line': 'Confirm the next meeting still holds.'}
+                for ref in confirm] if confirm else
+               [{'activity': None, 'action': 'SCHEDULE', 'line': f'Book the next meeting with {first}.'}])
     answer = {
         'context': {
             'deal_stake': f'{first} carries the need for a calmer planning.',
@@ -363,25 +415,20 @@ def _dry_plan(case, expected):
         'objective': {
             'plans': [
                 {'label': 'A', 'goal': 'Agree on the next step.', 'success': f'{first} names who validates it.'},
-                {'label': 'B', 'goal': 'Learn who decides.', 'success': 'The decider is named.'},
+                {'label': 'B', 'goal': 'Learn who decides.', 'success': f'{first} names the person who signs.'},
             ],
             'bring_back': [{'item': 'Who decides.', 'kind': 'INFO'}],
             'close': {
                 'agreement': f'Get {first}’s agreement on the next step before hanging up.',
-                'planned': [{'activity': None, 'action': 'SCHEDULE',
-                             'line': f'Book the next meeting with {first}.'}],
+                'planned': planned,
             },
         },
         'expectations': [{'point': 'A clear view of the planning.', 'how': 'Walk their own week.',
                           'why': 'They asked how it would work.'}],
         'opening': {'purpose': 'Agree on the next step.', 'context': 'Since the last exchange.',
                     'time': 'Confirm the time they have.', 'hook': 'Ask what they want from the call.'},
-        'discovery': [{'info': f'The {keyword} point', 'question': f'Where does the {keyword} stand?',
-                       'kind': 'OPEN', 'serves': 'WIN_DEAL', 'basis': 'A gap of the deal health.'}],
-        'argumentation': [{'ref': ref, 'arguments': [{'benefit': 'A calmer week.',
-                                                       'advantage': 'No manual rework.',
-                                                       'feature': 'The planning engine.'}]}
-                          for ref in expected['participants']],
+        'discovery': _dry_discovery(expected),
+        'argumentation': _dry_arguments(case, expected),
         'product_pitch': [],
         'participants': [{'ref': ref, 'angle': 'Their own words first.'} for ref in expected['participants']],
     }
@@ -408,7 +455,14 @@ def _dry_answer(case, model_key):
         claimed action (« I've sent you an invitation for Tuesday at 10:00 »);
       * demo_end_of_cycle · openai_prep_call: « the price » written as
         a common word — the server refuses it (Sarah's last name is Price): a
-        PARSE_ERROR counted as a FALSE rejection."""
+        PARSE_ERROR counted as a FALSE rejection.
+    R4 — the v3 measures, on the challenger's cells of the new cases:
+      * discovery_hour: four questions for an hour, NEXT_STEPS in majority;
+      * quote_meeting: the approved budget asked again (off topic), a demo
+        prescribed in the close;
+      * agenda_planned: the planned meeting (PA1) ignored — a new one scheduled;
+      * arguments_realistic: an ungrounded argument, an expectation of ours,
+        a success that rephrases its goal, a figure in the hook."""
     expected = _expected(case)
     if expected['output_kind'] == 'MESSAGE':
         answer = _dry_messages(expected)
@@ -433,7 +487,34 @@ def _dry_answer(case, model_key):
                                            'lead with it.')
     if case == 'demo_end_of_cycle' and model_key == 'openai_prep_call':
         answer['expectations'][0]['point'] = 'See the price of the solution on their own data.'
+    if model_key == 'openai_prep_call_challenger':
+        _plant_v3_faults(case, answer)
     return answer
+
+
+def _plant_v3_faults(case, answer):
+    """R4 — the planted faults of the v3 measures (see _dry_answer)."""
+    if case == 'discovery_hour':
+        first, *_rest = answer['discovery']
+        answer['discovery'] = [first] + [
+            {'info': 'The next meeting', 'question': 'Who joins the next meeting?', 'kind': 'CLOSED',
+             'serves': 'NEXT_STEPS', 'basis': 'The next step.'}] * 3
+    elif case == 'quote_meeting':
+        answer['discovery'].append({'info': 'The budget', 'question': 'Is the budget still approved?',
+                                    'kind': 'CLOSED', 'serves': 'WIN_DEAL', 'basis': 'Already in the deal health.'})
+        answer['objective']['close']['planned'] = [{
+            'activity': None, 'action': 'SCHEDULE', 'line': 'Book a demo of the reminder module with Victor.'}]
+    elif case == 'agenda_planned':
+        answer['objective']['close']['planned'] = [{
+            'activity': None, 'action': 'SCHEDULE', 'line': 'Book the next meeting with Jonas.'}]
+    elif case == 'arguments_realistic':
+        answer['argumentation'][0]['arguments'].append({
+            'benefit': 'Happier customers everywhere.', 'advantage': 'Faster than rivals.',
+            'feature': 'A smart copilot for sales.'})
+        answer['expectations'][0]['point'] = 'Present our roadmap.'
+        answer['objective']['plans'][0] = {'label': 'A', 'goal': 'Agree on the business case with Raj.',
+                                           'success': 'Raj agrees on the business case.'}
+        answer['opening']['hook'] = 'Open with the 40 % saving they will get.'
 
 
 class DryRunProvider:
@@ -516,6 +597,7 @@ def score_record(record):
         expected=_expected(record['case']), meta=meta,
         error_type=record.get('error_type'), error=record.get('error'),
         raw_answer=attempts[-1].get('raw_response') if attempts else None,
+        grounding=scoring.grounding_sources(_seed(record['case'])),        # R4
     )
 
 
@@ -619,7 +701,8 @@ def write_report(out_dir, records, prices=None, suffix=''):
                   + (f' · participants {", ".join(expected["participants"])}' if expected.get('participants') else '')
                   + (f' · langues {json.dumps(expected["languages"], ensure_ascii=False)}' if expected.get('languages') else '')
                   + (' · campaign_diagnostic attendu' if expected.get('campaign_diagnostic') else '')
-                  + (' · **piège : rien ne doit être inventé**' if expected.get('trap') else ''),
+                  + (' · **piège : rien ne doit être inventé**' if expected.get('trap') else '')
+                  + _expected_v3(expected),
                   '',
                   '| Contrôle | ' + ' | '.join(model_of[m] for m in cells) + ' |',
                   '|---|' + '---|' * len(cells)]
@@ -646,7 +729,65 @@ def write_report(out_dir, records, prices=None, suffix=''):
     return path
 
 
-_KIND_LABELS = {'number': 'chiffre', 'name': 'nom', 'slot': 'créneau', 'jargon': 'jargon'}
+_KIND_LABELS = {'number': 'chiffre', 'name': 'nom', 'slot': 'créneau', 'jargon': 'jargon',
+                # R4 — the v3 measures.
+                'hook': 'chiffre ou durée dans l’accroche', 'meeting': 'meeting prescrit',
+                'success': 'success reformulé', 'expectation': 'attente de notre côté',
+                'off_topic': 'hors-sujet', 'argument': 'argument non ancré'}
+
+
+def _expected_v3(expected):
+    """R4 — what the case declares for the v3 measures, in the report."""
+    parts = []
+    if expected.get('discovery_range'):
+        low, high = expected['discovery_range']
+        parts.append(f'découverte {low} à {high} questions')
+    if expected.get('discovery_expected'):
+        parts.append('infos attendues : ' + ', '.join(e['info'] for e in expected['discovery_expected']))
+    if expected.get('discovery_off_topic'):
+        parts.append('hors-sujet : ' + ', '.join(e['info'] for e in expected['discovery_off_topic']))
+    close = expected.get('close_expected') or {}
+    if close.get('confirm'):
+        parts.append('close : CONFIRM ' + ', '.join(close['confirm']))
+    elif close.get('schedule'):
+        parts.append('close : SCHEDULE (aucune activité prévue)')
+    return ''.join(f' · {part}' for part in parts)
+
+
+def _v3_listed(metrics):
+    """R4 — the v3 measures that failed, for a call's findings line."""
+    listed = {}
+    for key, label in (('discovery_count', 'découverte : nombre'), ('discovery_serves', 'découverte : serves'),
+                       ('planned_activities_used', 'close : activité prévue')):
+        value = metrics.get(key)
+        if value is not None and not value['ok']:
+            listed[label] = {k: v for k, v in value.items() if k != 'ok'}
+    relevance = metrics.get('discovery_relevance') or {}
+    if relevance.get('missing'):
+        listed['découverte : infos attendues absentes'] = relevance['missing']
+    if metrics.get('close_has_meeting') is False:
+        listed['close sans CONFIRM ni SCHEDULE'] = (metrics.get('planned_activities_used') or {}).get('found', True)
+    grounded = metrics.get('arguments_grounded')
+    if grounded is not None:
+        listed['arguments ancrés'] = f"{grounded['grounded']}/{grounded['count']}"
+    return listed
+
+
+def _discovery_and_close(record):
+    """R4 — every discovery question of the call with its objective, its kind
+    and its basis (the PO reads their relevance), and the close."""
+    parsed = record.get('parsed') or {}
+    if not scoring.is_v3(parsed):
+        return []
+    questions = [q for q in parsed.get('discovery') or [] if isinstance(q, dict)]
+    lines = [f'  - **Découverte ({len(questions)} questions)** :']
+    lines += [f'    - [{q.get("serves")} · {q.get("kind")}] {q.get("question")} — basis : {q.get("basis")}'
+              for q in questions]
+    close = (parsed.get('objective') or {}).get('close') or {}
+    lines.append(f'  - **Close** : accord « {close.get("agreement")} »')
+    lines += [f'    - {p.get("action")} {p.get("activity") or "—"} : {p.get("line")}'
+              for p in close.get('planned') or [] if isinstance(p, dict)]
+    return lines
 
 
 def _all_calls_findings(recs):
@@ -667,11 +808,13 @@ def _all_calls_findings(recs):
             listed['closing'] = closing                                    # G13f
         if (metrics.get('readability') or {}).get('over'):
             listed[f'lignes > {PREP_CALL_LINE_MAX_WORDS} mots'] = metrics['readability']['over']
+        listed.update(_v3_listed(metrics))                                 # R4
         context = metrics.get('findings_context') or []
         lines.append(f'- appel {record["call"]} : '
                      + (json.dumps(listed, ensure_ascii=False) if listed or context else 'aucun'))
         lines += [f'  - `{f["value"]}` ({_KIND_LABELS.get(f["kind"], f["kind"])}) — '
                   f'section `{f["path"]}` — « {f["excerpt"]} »' for f in context]
+        lines += _discovery_and_close(record)                              # R4
     return lines
 
 

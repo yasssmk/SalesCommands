@@ -1,0 +1,225 @@
+{
+  "case": "quote_meeting",
+  "fictitious": true,
+  "description": "A QUOTE meeting in SOLUTION_VALIDATION: the need, the budget and the decider are validated — expected 3 to 5 questions on the quote (signatory, start date, scope), never the budget again.",
+  "account": {
+    "company_name": "Brightwell Clinics",
+    "company_size": "200-500"
+  },
+  "cycle": {
+    "name": "Brightwell Clinics — appointment reminders",
+    "description": "Cut the missed appointments of the five clinics."
+  },
+  "people": [
+    {
+      "first_name": "Paula",
+      "last_name": "Ferreira",
+      "job_title": "Operations manager",
+      "department": "Operations",
+      "role": "CHAMPION"
+    },
+    {
+      "first_name": "Victor",
+      "last_name": "Lindqvist",
+      "job_title": "Finance director",
+      "department": "Finance",
+      "role": "ECONOMIC_BUYER"
+    }
+  ],
+  "activities": [
+    {
+      "stage": "QUALIFICATION",
+      "type": "MEETING",
+      "status": "COMPLETED",
+      "days_ago": 40,
+      "title": "Discovery",
+      "participants": [
+        "Paula"
+      ],
+      "outcome_notes": "Paula: missed appointments leave the clinics with empty slots every day."
+    },
+    {
+      "stage": "TECHNICAL_FIT",
+      "type": "MEETING",
+      "status": "COMPLETED",
+      "days_ago": 25,
+      "title": "Technical fit",
+      "participants": [
+        "Paula"
+      ],
+      "outcome_notes": "The connection to the booking system is validated."
+    },
+    {
+      "stage": "SOLUTION_VALIDATION",
+      "type": "MEETING",
+      "status": "COMPLETED",
+      "days_ago": 10,
+      "title": "Budget meeting",
+      "participants": [
+        "Paula",
+        "Victor"
+      ],
+      "outcome_notes": "Victor: the budget is approved for this year, I sign the order. Send us the quote for the five clinics."
+    },
+    {
+      "stage": "SOLUTION_VALIDATION",
+      "type": "MEETING",
+      "status": "PLANNED",
+      "days_ago": -3,
+      "title": "Quote review",
+      "participants": [
+        "Paula",
+        "Victor"
+      ],
+      "prepare": true,
+      "description": "Walk Paula and Victor through the quote for the five clinics."
+    }
+  ],
+  "signals": {
+    "pain": [
+      {
+        "summary": "Empty slots from missed appointments",
+        "what": "OPS",
+        "dimension": "QUALITY",
+        "source_quote": "missed appointments leave the clinics with empty slots every day"
+      }
+    ]
+  },
+  "deal_health": {
+    "global_reading": "Need, budget and decider are validated; the quote is the open point.",
+    "dimensions": [
+      {
+        "key": "problem_recognized",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "felt_pain",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "impact_understood",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "desired_gain",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "urgency",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "willingness_to_act",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "solution_trust",
+        "status": "suggested",
+        "evidence": "From the meetings.",
+        "missing": ""
+      }
+    ],
+    "summary": "Need, budget and decider are validated; the quote is the open point.",
+    "strategic_conclusion": "Get the quote accepted and the start date agreed.",
+    "objectives": {
+      "deal": "Unknown",
+      "next_activity": [
+        "Clear the open point with the decision-maker"
+      ]
+    },
+    "missing_info": [
+      {
+        "level": "BUSINESS",
+        "item": "Who signs the order and how",
+        "why_it_matters": "No start without the signed order",
+        "suggested_question": "Who signs the order, and what does it take?"
+      },
+      {
+        "level": "BUSINESS",
+        "item": "The start date",
+        "why_it_matters": "Plans the roll-out",
+        "suggested_question": "When do you want to start?"
+      }
+    ],
+    "top_arguments": [
+      {
+        "target": "Victor",
+        "arguments": [
+          {
+            "need": "fewer empty slots",
+            "value": "more appointments kept",
+            "benefit": "a fuller agenda",
+            "advantage": "no manual reminder calls",
+            "feature": "automatic SMS reminders"
+          }
+        ]
+      }
+    ],
+    "stakeholders": [],
+    "bant": {
+      "budget": {
+        "status": "validated",
+        "reason": "Stated in the meetings."
+      },
+      "authority": {
+        "status": "validated",
+        "reason": "Stated in the meetings."
+      },
+      "need": {
+        "status": "validated",
+        "reason": "Stated in the meetings."
+      },
+      "timeline": {
+        "status": "suggested",
+        "reason": "Unknown"
+      }
+    },
+    "needs_and_urgency": {
+      "status": "suggested",
+      "assessment": "The need is stated.",
+      "cost_of_inaction": "Unknown"
+    },
+    "credibility": {
+      "status": "unclear",
+      "assessment": "Unknown"
+    },
+    "fit_and_value": {
+      "status": "suggested",
+      "assessment": "The solution fits the stated need.",
+      "requirements": [],
+      "competitive_position": "Unknown"
+    },
+    "estimated_step": {
+      "step": "SOLUTION_VALIDATION",
+      "reason": "From the evidence."
+    }
+  },
+  "seller_profile": {
+    "company_description": "We build patient communication tools for clinics.",
+    "value_proposition": "Patients who come to their appointments.",
+    "customer_references": [],
+    "credibility_and_certifications": "",
+    "competitors_and_positioning": "",
+    "ideal_targets": "Clinic groups."
+  },
+  "products": [
+    {
+      "name": "Reminder Suite",
+      "description": "Sends appointment reminders by SMS.",
+      "value_proposition": "Patients who come to their appointments.",
+      "quantity": 5
+    }
+  ]
+}

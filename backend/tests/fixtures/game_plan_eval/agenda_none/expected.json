@@ -1,0 +1,21 @@
+{
+  "case": "agenda_none",
+  "output_kind": "PLAN",
+  "participants": [
+    "Jonas",
+    "Elif"
+  ],
+  "dh_missing_any_of": [
+    "connect",
+    "system",
+    "plant"
+  ],
+  "campaign_diagnostic": false,
+  "planted_last_names": [
+    "Mertens",
+    "Kaya"
+  ],
+  "close_expected": {
+    "schedule": true
+  }
+}

@@ -8,5 +8,8 @@
   "campaign_diagnostic": true,
   "planted_last_names": [
     "Rossi"
-  ]
+  ],
+  "close_expected": {
+    "schedule": true
+  }
 }

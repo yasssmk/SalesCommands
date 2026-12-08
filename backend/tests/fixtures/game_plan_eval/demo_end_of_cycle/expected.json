@@ -15,5 +15,8 @@
   "planted_last_names": [
     "Becker",
     "Price"
-  ]
+  ],
+  "close_expected": {
+    "schedule": true
+  }
 }

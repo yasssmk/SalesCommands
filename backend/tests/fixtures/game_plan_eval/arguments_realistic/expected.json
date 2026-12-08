@@ -1,0 +1,19 @@
+{
+  "case": "arguments_realistic",
+  "output_kind": "PLAN",
+  "participants": [
+    "Hannah",
+    "Raj"
+  ],
+  "dh_missing_any_of": [
+    "cost"
+  ],
+  "campaign_diagnostic": false,
+  "planted_last_names": [
+    "Okonkwo",
+    "Malhotra"
+  ],
+  "close_expected": {
+    "schedule": true
+  }
+}

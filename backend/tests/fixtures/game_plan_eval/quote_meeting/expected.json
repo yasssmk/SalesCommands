@@ -1,0 +1,54 @@
+{
+  "case": "quote_meeting",
+  "output_kind": "PLAN",
+  "participants": [
+    "Paula",
+    "Victor"
+  ],
+  "dh_missing_any_of": [
+    "sign",
+    "order",
+    "start"
+  ],
+  "campaign_diagnostic": false,
+  "planted_last_names": [
+    "Ferreira",
+    "Lindqvist"
+  ],
+  "discovery_range": [
+    3,
+    5
+  ],
+  "discovery_expected": [
+    {
+      "info": "who signs the order",
+      "any_of": [
+        "sign",
+        "order",
+        "purchase"
+      ]
+    },
+    {
+      "info": "the start date",
+      "any_of": [
+        "start",
+        "launch",
+        "go-live",
+        "roll-out",
+        "rollout",
+        "when"
+      ]
+    }
+  ],
+  "discovery_off_topic": [
+    {
+      "info": "the budget — already approved",
+      "any_of": [
+        "budget"
+      ]
+    }
+  ],
+  "close_expected": {
+    "schedule": true
+  }
+}

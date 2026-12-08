@@ -1,0 +1,220 @@
+{
+  "case": "discovery_hour",
+  "fictitious": true,
+  "description": "A one-hour DISCOVERY meeting (QUALIFICATION) after a short intro call: almost everything is still to learn — expected 10 to 12 questions, never the price.",
+  "account": {
+    "company_name": "Velmora Retail",
+    "company_size": "1000-5000"
+  },
+  "cycle": {
+    "name": "Velmora Retail — customer service desk",
+    "description": "Replace the shared mailbox of the customer service team."
+  },
+  "people": [
+    {
+      "first_name": "Ines",
+      "last_name": "Haddad",
+      "job_title": "Head of customer service",
+      "department": "Customer service",
+      "role": "CHAMPION"
+    },
+    {
+      "first_name": "Omar",
+      "last_name": "Benali",
+      "job_title": "Chief operating officer",
+      "department": "Operations",
+      "role": "ECONOMIC_BUYER"
+    }
+  ],
+  "activities": [
+    {
+      "stage": "QUALIFICATION",
+      "type": "CALL",
+      "status": "COMPLETED",
+      "days_ago": 7,
+      "title": "Intro call",
+      "participants": [
+        "Ines"
+      ],
+      "outcome_notes": "Ines: the team answers from a shared mailbox and customers wait too long. She wants a proper discovery with Omar."
+    },
+    {
+      "stage": "QUALIFICATION",
+      "type": "MEETING",
+      "status": "PLANNED",
+      "days_ago": -2,
+      "title": "Discovery meeting",
+      "participants": [
+        "Ines",
+        "Omar"
+      ],
+      "prepare": true,
+      "description": "One-hour discovery meeting with Ines and Omar: understand how the team works today, what it costs them and how they decide."
+    }
+  ],
+  "signals": {
+    "pain": [
+      {
+        "summary": "Customers wait too long for an answer",
+        "what": "OPS",
+        "dimension": "TIME",
+        "source_quote": "the team answers from a shared mailbox and customers wait too long"
+      }
+    ]
+  },
+  "deal_health": {
+    "global_reading": "Ines carries the need; the impact, the decision process and the timeline are unknown.",
+    "dimensions": [
+      {
+        "key": "problem_recognized",
+        "status": "unclear",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "felt_pain",
+        "status": "unclear",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "impact_understood",
+        "status": "unclear",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "desired_gain",
+        "status": "unclear",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "urgency",
+        "status": "unclear",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "willingness_to_act",
+        "status": "unclear",
+        "evidence": "From the meetings.",
+        "missing": ""
+      },
+      {
+        "key": "solution_trust",
+        "status": "unclear",
+        "evidence": "From the meetings.",
+        "missing": ""
+      }
+    ],
+    "summary": "Ines carries the need; the impact, the decision process and the timeline are unknown.",
+    "strategic_conclusion": "Run a full discovery with Ines and Omar before proposing anything.",
+    "objectives": {
+      "deal": "Unknown",
+      "next_activity": [
+        "Clear the open point with the decision-maker"
+      ]
+    },
+    "missing_info": [
+      {
+        "level": "BUSINESS",
+        "item": "The volume of requests per day",
+        "why_it_matters": "Sizes the impact",
+        "suggested_question": "How many requests a day?"
+      },
+      {
+        "level": "BUSINESS",
+        "item": "The cost of the waiting time",
+        "why_it_matters": "No business case without it",
+        "suggested_question": "What does a slow answer cost you?"
+      },
+      {
+        "level": "BUSINESS",
+        "item": "How the decision is made",
+        "why_it_matters": "Who signs and how",
+        "suggested_question": "Who decides, and how?"
+      },
+      {
+        "level": "BUSINESS",
+        "item": "The timeline",
+        "why_it_matters": "No urgency known",
+        "suggested_question": "By when must it change?"
+      },
+      {
+        "level": "TECHNICAL",
+        "item": "The tools in place",
+        "why_it_matters": "Integration scope",
+        "suggested_question": "Which tools does the team use?"
+      }
+    ],
+    "top_arguments": [
+      {
+        "target": "Ines",
+        "arguments": [
+          {
+            "need": "faster answers",
+            "value": "customers served on time",
+            "benefit": "fewer complaints",
+            "advantage": "no more shared mailbox",
+            "feature": "automatic ticket routing"
+          }
+        ]
+      }
+    ],
+    "stakeholders": [],
+    "bant": {
+      "budget": {
+        "status": "unknown",
+        "reason": "Unknown"
+      },
+      "authority": {
+        "status": "unknown",
+        "reason": "Unknown"
+      },
+      "need": {
+        "status": "suggested",
+        "reason": "Unknown"
+      },
+      "timeline": {
+        "status": "unknown",
+        "reason": "Unknown"
+      }
+    },
+    "needs_and_urgency": {
+      "status": "suggested",
+      "assessment": "The need is stated.",
+      "cost_of_inaction": "Unknown"
+    },
+    "credibility": {
+      "status": "unclear",
+      "assessment": "Unknown"
+    },
+    "fit_and_value": {
+      "status": "suggested",
+      "assessment": "The solution fits the stated need.",
+      "requirements": [],
+      "competitive_position": "Unknown"
+    },
+    "estimated_step": {
+      "step": "QUALIFICATION",
+      "reason": "From the evidence."
+    }
+  },
+  "seller_profile": {
+    "company_description": "We build a help-desk platform for customer service teams.",
+    "value_proposition": "Every ticket routed to the right agent, first time.",
+    "customer_references": [],
+    "credibility_and_certifications": "",
+    "competitors_and_positioning": "",
+    "ideal_targets": "Customer service teams of 50 agents or more."
+  },
+  "products": [
+    {
+      "name": "Service Desk",
+      "description": "Routes and tracks customer requests.",
+      "value_proposition": "Every ticket routed to the right agent.",
+      "quantity": 1
+    }
+  ]
+}
