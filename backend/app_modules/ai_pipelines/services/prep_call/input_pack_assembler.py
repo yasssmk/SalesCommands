@@ -15,6 +15,7 @@ import logging
 from app_modules.ai_pipelines.constants import (
     DEAL_HEALTH_TRUNCATION_MARKER,
     PREP_CALL_MAX_CHARS_PER_SOURCE,
+    PREP_CALL_PLANNED_ACTIVITIES_MAX,
     PREP_CALL_PREVIOUS_ACTIVITIES_MAX,
     people_role_for_prompt,
 )
@@ -116,6 +117,8 @@ class PrepInputPackAssembler:
             ],
             'seller_profile': self._build_seller_profile(activity.client_id),
             'previous_activities': self._build_previous_activities(activity),
+            # R1 (refonte v3): what is already in the cycle's agenda.
+            'planned_activities': self._build_planned_activities(activity),
             # G8: the light campaign diagnostic's data — ONLY outside a cycle
             # (a campaign activity inside a cycle keeps the DC path).
             'campaign': (
@@ -732,6 +735,45 @@ class PrepInputPackAssembler:
             for a in reversed(rows)
         ]
 
+    @staticmethod
+    def _build_planned_activities(activity):
+        """The cycle's agenda (refonte v3, R1 — PO decision B2): the OPEN
+        activities (NON_TERMINAL_STATUSES) of the same cycle, this one
+        excluded, the PREP_CALL_PLANNED_ACTIVITIES_MAX nearest — ONE query
+        (the _build_previous_activities pattern) — nearest first, their
+        description bounded. `id` and `status` are for the dedup hash (a
+        meeting rescheduled, paused, cancelled or added makes a new Game
+        Plan); the id is server side, never rendered."""
+        from django.db.models import F
+
+        from app_modules.activities.constants import NON_TERMINAL_STATUSES
+        from app_modules.activities.models import Activity
+
+        if not activity.decision_cycle_id:
+            return []
+        rows = (
+            Activity.objects
+            .filter(client_id=activity.client_id, decision_cycle_id=activity.decision_cycle_id,
+                    status__in=NON_TERMINAL_STATUSES)
+            .exclude(pk=activity.pk)
+            .select_related('decision_step')
+            .only('id', 'status', 'activity_type', 'scheduled_date', 'description',
+                  'decision_step__name')
+            .order_by(F('scheduled_date').asc(nulls_last=True),
+                      F('scheduled_time').asc(nulls_last=True), 'created_at', 'id')
+            [:PREP_CALL_PLANNED_ACTIVITIES_MAX]
+        )
+        return [
+            {
+                'id': str(a.id),
+                'status': a.status,
+                'type': a.activity_type,
+                'date': a.scheduled_date.isoformat() if a.scheduled_date else None,
+                'step': a.decision_step.name if a.decision_step_id else None,
+                'description': _bounded(a.description),
+            }
+            for a in rows
+        ]
 
     @staticmethod
     def _build_campaign(activity):

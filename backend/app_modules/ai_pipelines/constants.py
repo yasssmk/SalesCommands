@@ -582,6 +582,10 @@ PREP_CALL_NO_RECIPIENT_CODE = 'PREP_CALL_NO_RECIPIENT'   # G11
 # recent ones (PO decision Q5) — and the bound of every free text it carries
 # (the deal health's own bound, amendment A3).
 PREP_CALL_PREVIOUS_ACTIVITIES_MAX = 10
+# Refonte v3, R1: the cycle's PLANNED activities the Game Plan reads — the
+# OPEN ones (NON_TERMINAL_STATUSES) of the same cycle, the nearest first (the
+# closing CONFIRMS the next meeting already in the agenda, PO decision B2).
+PREP_CALL_PLANNED_ACTIVITIES_MAX = 5
 PREP_CALL_MAX_CHARS_PER_SOURCE = DEAL_HEALTH_MAX_CHARS_PER_SOURCE
 
 # The Game Plan v2's outline (G10, prompts/prep_call/outline_v2.py): the

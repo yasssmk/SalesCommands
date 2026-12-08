@@ -111,6 +111,8 @@ EXPECTED_TOP_KEYS = {
     'campaign',
     # G11: the recipients of an AI message (None for a conversation).
     'recipients',
+    # Refonte v3, R1: the cycle's open activities (its agenda).
+    'planned_activities',
 }
 
 

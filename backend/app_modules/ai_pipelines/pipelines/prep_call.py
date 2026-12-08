@@ -355,7 +355,7 @@ class PrepCallPipeline(BasePipeline):
         participants' identities (sorted — the server-side ids, not the
         labels), the deal-health snapshot read, the seller profile's update
         date, the deal's products, the previous activities' notes, the
-        campaign block (G8)."""
+        campaign block (G8), the planned activities (R1: id, status, date)."""
         participants = sorted(
             f"{p.get('contact_id') or ''}:{p.get('stakeholder_id') or ''}"
             for p in input_pack.get('participants') or []
@@ -372,6 +372,12 @@ class PrepCallPipeline(BasePipeline):
                 (json.dumps(p, sort_keys=True, default=str) for p in deal.get('products') or []),
             ),
             'previous_activities': input_pack.get('previous_activities') or [],
+            # R1: the cycle's agenda — a meeting moved, paused, cancelled or
+            # added makes a new Game Plan (its id, status and date only).
+            'planned_activities': [
+                f"{a['id']}:{a['status']}:{a['date']}"
+                for a in input_pack.get('planned_activities') or []
+            ],
             'campaign': input_pack.get('campaign'),               # G8
             # G11: the recipients and their language (overrides included) —
             # only for an AI message, so a plan's hash is unchanged.

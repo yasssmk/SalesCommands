@@ -69,9 +69,10 @@ RUN_URL = '/module-ai-pipelines/prep-call/run/'
 # whatever their number); 29 since G10 — −1: the view's second read of the
 # deal-health snapshot (it fed the removed brief mode) is gone; the roster's
 # last names (the Game Plan's refusal of a last name) cost +1 only when the
-# roster has contacts — none here. The proof of S5 is the single query on
-# decision_steps, asserted below.
-MAX_QUERIES = 29
+# roster has contacts — none here; 30 since the refonte v3 R1 — +1 the
+# planned activities (ONE query, whatever their number). The proof of S5 is
+# the single query on decision_steps, asserted below.
+MAX_QUERIES = 30
 _CURRENT_PREFIX = 'Current step: '
 
 
@@ -102,7 +103,10 @@ def _post(api, activity):
 
 
 def _step_queries(ctx):
-    return [q['sql'] for q in ctx.captured_queries if '"decision_steps"' in q['sql']]
+    """The queries ON decision_steps (a derivation reads the steps FROM
+    their table). A JOIN on it from another table is not one — R1's
+    planned activities read their step's name that way."""
+    return [q['sql'] for q in ctx.captured_queries if 'FROM "decision_steps"' in q['sql']]
 
 
 def _make_current(index, five_steps, completed_activity_on_step, planned_activity_on_step):
