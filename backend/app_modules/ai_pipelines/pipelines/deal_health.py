@@ -7,7 +7,10 @@ signals.
 Single stage: one LLM call, one structural validation + snapshot
 persistence, one sub-call audit entry.
 
-Error handling mirrors NextStepsPipeline (single stage = no PARTIAL):
+Lifecycle and error handling: BasePipeline._single_call_run (T0b) — the
+run created, the LLM call outside any transaction, the snapshot + the
+profiles + the run's SUCCESS in one second short transaction; a known LLM
+failure (single stage = no PARTIAL) -> LLM_FAILURE_OUTCOMES:
 
     PromptParseError after retry  -> PARSE_ERROR.
     LLMTimeoutError               -> TIMEOUT.
@@ -48,14 +51,12 @@ import json
 
 from .. import config as ai_config
 from ..constants import (
-    AIPipelineStatus,
     AIPipelineType,
     DEAL_HEALTH_CYCLE_CLOSED_CODE,
     DEAL_HEALTH_NO_NEW_SOURCES_CODE,
     DEAL_HEALTH_PROVIDER_KEYS,
     PIPELINE_TEMPERATURES,
 )
-from ..prompts.base import PromptParseError
 from ..prompts.deal_health.context_v2 import (
     CONTEXT_VERSION,
     build_context_layer,
@@ -72,20 +73,12 @@ from ..providers import (
     provider_required_env_key,
     provider_supports_response_schema,
 )
-from ..providers.base import (
-    LLMAuthError,
-    LLMProviderError,
-    LLMRateLimitError,
-    LLMTimeoutError,
-)
 from .base import BasePipeline
 
 from app_modules.decision_cycles.constants import (
     DEAL_HEALTH_CLOSED_OUTCOMES,
     DEAL_HEALTH_SCHEMA_V2,
 )
-
-from django.db import transaction
 
 
 _STAGE_NAME = 'diagnostic'
@@ -149,6 +142,8 @@ class DealHealthPipeline(BasePipeline):
 
     TEMPERATURE = PIPELINE_TEMPERATURES[AIPipelineType.DEAL_HEALTH]
 
+    SINGLE_CALL_STAGE = _STAGE_NAME
+
     def __init__(self, provider=None):
         super().__init__(provider=provider)
         # The deal health's own entry (step 5) — call AND run row (the
@@ -206,111 +201,58 @@ class DealHealthPipeline(BasePipeline):
         self._pack_truncation = pack.get('truncation') if isinstance(pack, dict) else None
         input_text = json.dumps(pack, default=str)
 
-        # Bound before the try: a crash inside _create_run leaves no run to
-        # finalise (S4b — was an UnboundLocalError hiding the original error).
-        run = None
-        try:
-            with transaction.atomic():
-                run = self._create_run(
-                    user=user,
-                    client_id=client_id,
-                    source_activity=None,
-                    source_decision_cycle=decision_cycle,
-                    input_text=input_text,
-                )
+        def open_run():
+            return self._create_run(
+                user=user,
+                client_id=client_id,
+                source_activity=None,
+                source_decision_cycle=decision_cycle,
+                input_text=input_text,
+            )
 
-                try:
-                    context_layer = build_context_layer(pack)
-                    request_layer = build_diagnostic_request(pack)
+        def call(run):
+            return self._call_llm(
+                system_prompt=SYSTEM_PROMPT,
+                context=build_context_layer(pack),
+                request=build_diagnostic_request(pack),
+                response_schema=DEAL_HEALTH_RESPONSE_SCHEMA,
+            )
 
-                    parsed, sub_call_meta = self._call_llm(
-                        system_prompt=SYSTEM_PROMPT,
-                        context=context_layer,
-                        request=request_layer,
-                        response_schema=DEAL_HEALTH_RESPONSE_SCHEMA,
-                    )
+        def persist(run, called):
+            parsed, sub_call_meta = called
+            writer = DealHealthWriter()
+            snapshot = writer.write(
+                parsed=parsed,
+                decision_cycle=decision_cycle,
+                run=run,
+                user=user,
+                client_id=client_id,
+                declared_step=current_step.get('stage'),
+                prompt_versions=self.PROMPT_VERSIONS,
+                sources_cursor=pack.get('sources_cursor'),
+                schema_version=DEAL_HEALTH_SCHEMA_V2,
+            )
+            # The stakeholder profiles — validated with the answer, written
+            # by apply_ai_profile only; a label is resolved server side
+            # against the prompt's own roster.
+            profile_counts = writer.apply_profiles(
+                parsed=parsed,
+                decision_cycle=decision_cycle,
+                run=run,
+                roster=getattr(builder, 'roster', None),
+            )
+            sub_call_log = {
+                'sub_call_meta': sub_call_meta,
+                'parsed': parsed,
+                'error': None,
+                'dropped_count': 0,
+                'input_truncation': pack.get('truncation'),
+                'persist_counts': profile_counts,
+            }
+            return {'run': run, 'snapshot': snapshot}, sub_call_log, 0
 
-                    current_step = (pack.get('cycle') or {}).get('current_step') or {}
-                    writer = DealHealthWriter()
-                    snapshot = writer.write(
-                        parsed=parsed,
-                        decision_cycle=decision_cycle,
-                        run=run,
-                        user=user,
-                        client_id=client_id,
-                        declared_step=current_step.get('stage'),
-                        prompt_versions=self.PROMPT_VERSIONS,
-                        sources_cursor=pack.get('sources_cursor'),
-                        schema_version=DEAL_HEALTH_SCHEMA_V2,
-                    )
-                    # The stakeholder profiles — validated with the answer,
-                    # written by apply_ai_profile only; a label is resolved
-                    # server side against the prompt's own roster.
-                    profile_counts = writer.apply_profiles(
-                        parsed=parsed,
-                        decision_cycle=decision_cycle,
-                        run=run,
-                        roster=getattr(builder, 'roster', None),
-                    )
-
-                    self._log_sub_call(
-                        run,
-                        stage=_STAGE_NAME,
-                        sub_call_meta=sub_call_meta,
-                        parsed=parsed,
-                        error=None,
-                        dropped_count=0,
-                        input_truncation=pack.get('truncation'),
-                        persist_counts=profile_counts,
-                    )
-
-                except LLMTimeoutError as exc:
-                    return self._finalize_failure(
-                        run,
-                        status=AIPipelineStatus.TIMEOUT,
-                        error_label='timeout',
-                        exc=exc,
-                    )
-                except LLMRateLimitError as exc:
-                    return self._finalize_failure(
-                        run,
-                        status=AIPipelineStatus.LLM_ERROR,
-                        error_label='rate_limit',
-                        exc=exc,
-                    )
-                except LLMAuthError as exc:
-                    return self._finalize_failure(
-                        run,
-                        status=AIPipelineStatus.LLM_ERROR,
-                        error_label='auth_error',
-                        exc=exc,
-                    )
-                except PromptParseError as exc:
-                    return self._finalize_failure(
-                        run,
-                        status=AIPipelineStatus.PARSE_ERROR,
-                        error_label='parse_error',
-                        exc=exc,
-                    )
-                except LLMProviderError as exc:
-                    return self._finalize_failure(
-                        run,
-                        status=AIPipelineStatus.LLM_ERROR,
-                        error_label='provider_error',
-                        exc=exc,
-                    )
-
-                final_run = self._finalize_run(
-                    run,
-                    status=AIPipelineStatus.SUCCESS,
-                    created_signals_count=0,
-                    error_message='',
-                )
-            return {'run': final_run, 'snapshot': snapshot}
-
-        except Exception as exc:
-            self._finalize_hard_crash(run, exc)
-            raise
+        # The LLM call outside any transaction (T0b, BasePipeline._single_call_run).
+        return self._single_call_run(open_run=open_run, call=call, persist=persist)
 
     # =========================================================================
     # HELPERS
@@ -322,25 +264,6 @@ class DealHealthPipeline(BasePipeline):
         return {'run': None, 'snapshot': None, 'blocked': code,
                 'last_snapshot': last_snapshot}
 
-    def _finalize_failure(self, run, *, status, error_label, exc):
-        """
-        Log a failed sub-call entry, finalise the run, and return the
-        canonical empty-snapshot envelope.
-        """
-        error_message = f'{error_label}: {exc}'
-        self._log_sub_call(
-            run,
-            stage=_STAGE_NAME,
-            sub_call_meta=None,
-            parsed=None,
-            error=error_message,
-            dropped_count=0,
-            input_truncation=self._pack_truncation,
-        )
-        final_run = self._finalize_run(
-            run,
-            status=status,
-            created_signals_count=0,
-            error_message=error_message,
-        )
-        return {'run': final_run, 'snapshot': None}
+    def _failure_log_extra(self):
+        """The input bounds applied (step 3b) — traced on failure too."""
+        return {'input_truncation': self._pack_truncation}

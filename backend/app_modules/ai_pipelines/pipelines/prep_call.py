@@ -11,7 +11,10 @@ label is no longer refused),
 the snapshot persisted in schema_version 2 with its deal-health trace, one
 sub-call audit entry.
 
-Error handling mirrors DealHealthPipeline (single stage = no PARTIAL):
+Lifecycle and error handling: BasePipeline._single_call_run (T0b) — the
+run created, the LLM call and the validation outside any transaction, the
+snapshot + the run's SUCCESS in one second short transaction; a known LLM
+failure (single stage = no PARTIAL) -> LLM_FAILURE_OUTCOMES:
 
     PromptParseError after retry  -> PARSE_ERROR.
     LLMTimeoutError               -> TIMEOUT.
@@ -31,13 +34,10 @@ import hashlib
 import json
 import logging
 
-from django.db import transaction
-
 from app_modules.activities.constants import ActivityType
 
 from .. import config as ai_config
 from ..constants import (
-    AIPipelineStatus,
     AIPipelineType,
     PIPELINE_TEMPERATURES,
     PREP_CALL_NOTHING_NEW_CODE,
@@ -45,7 +45,6 @@ from ..constants import (
     PREP_CALL_SCHEMA_V2,
     PrepCallOutputKind,
 )
-from ..prompts.base import PromptParseError
 from ..prompts.prep_call import (
     MESSAGE_PROMPT_VERSION,
     MESSAGE_SYSTEM_PROMPT,
@@ -64,12 +63,6 @@ from ..providers import (
     provider_credentials_present,
     provider_required_env_key,
     provider_supports_response_schema,
-)
-from ..providers.base import (
-    LLMAuthError,
-    LLMProviderError,
-    LLMRateLimitError,
-    LLMTimeoutError,
 )
 from ..services.llm_people import roster_last_names
 from ..services.prep_call.plan_validator import validate_messages, validate_plan
@@ -182,6 +175,8 @@ class PrepCallPipeline(BasePipeline):
 
     TEMPERATURE = PIPELINE_TEMPERATURES[AIPipelineType.PREP_CALL]
 
+    SINGLE_CALL_STAGE = _STAGE_NAME
+
     def __init__(self, provider=None):
         super().__init__(provider=provider)
         # The prep call's own entry (G2) — call AND run row (the
@@ -249,114 +244,61 @@ class PrepCallPipeline(BasePipeline):
         output = _OUTPUTS[output_kind]
         self.PROMPT_VERSIONS = output['versions']
 
-        # Bound before the try: a crash inside _create_run leaves no run to
-        # finalise (S4 — was an UnboundLocalError hiding the original error).
-        run = None
-        try:
-            with transaction.atomic():
-                run = self._create_run(
-                    user=user,
-                    client_id=client_id,
-                    source_activity=activity,
-                    source_decision_cycle=activity.decision_cycle,
-                    input_text=input_text,
-                )
+        def open_run():
+            return self._create_run(
+                user=user,
+                client_id=client_id,
+                source_activity=activity,
+                source_decision_cycle=activity.decision_cycle,
+                input_text=input_text,
+            )
 
-                try:
-                    context_layer = build_context_layer(input_pack)
-                    request_layer = output['request'](input_pack)
+        def call(run):
+            parsed, sub_call_meta = self._call_llm(
+                system_prompt=output['system'],
+                context=build_context_layer(input_pack),
+                request=output['request'](input_pack),
+                response_schema=output['schema'],
+            )
+            # G10 / G11 — validated server side (the deal health v2 writer's
+            # pattern): a refusal is a PromptParseError, nothing is written.
+            last_names = (
+                roster_last_names(people.roster, client_id)
+                if people is not None else frozenset()
+            )
+            plan, ref_counts = output['validate'](
+                parsed, activity=activity, input_pack=input_pack,
+                people=people, last_names=last_names,
+            )
+            return parsed, sub_call_meta, plan, ref_counts
 
-                    parsed, sub_call_meta = self._call_llm(
-                        system_prompt=output['system'],
-                        context=context_layer,
-                        request=request_layer,
-                        response_schema=output['schema'],
-                    )
+        def persist(run, called):
+            parsed, sub_call_meta, plan, ref_counts = called
+            snapshot = self._persist_snapshot(
+                plan=plan,
+                activity=activity,
+                target_contact=target_contact,
+                input_pack=input_pack,
+                input_hash=input_hash,
+                run=run,
+                user=user,
+                client_id=client_id,
+                output_kind=output_kind,
+            )
+            sub_call_log = {
+                'sub_call_meta': sub_call_meta,
+                'parsed': parsed,
+                'error': None,
+                'dropped_count': (
+                    len(ref_counts['unknown_refs']) + len(ref_counts['ambiguous_refs'])
+                    + len(ref_counts.get('wrong_language_refs', []))
+                ),
+                'persist_counts': ref_counts,
+            }
+            return {'run': run, 'snapshot': snapshot}, sub_call_log, 0
 
-                    # G10 / G11 — validated server side (the deal health v2
-                    # writer's pattern): a refusal is a PromptParseError,
-                    # nothing is written.
-                    last_names = (
-                        roster_last_names(people.roster, client_id)
-                        if people is not None else frozenset()
-                    )
-                    plan, ref_counts = output['validate'](
-                        parsed, activity=activity, input_pack=input_pack,
-                        people=people, last_names=last_names,
-                    )
-
-                    snapshot = self._persist_snapshot(
-                        plan=plan,
-                        activity=activity,
-                        target_contact=target_contact,
-                        input_pack=input_pack,
-                        input_hash=input_hash,
-                        run=run,
-                        user=user,
-                        client_id=client_id,
-                        output_kind=output_kind,
-                    )
-
-                    self._log_sub_call(
-                        run,
-                        stage=_STAGE_NAME,
-                        sub_call_meta=sub_call_meta,
-                        parsed=parsed,
-                        error=None,
-                        dropped_count=(
-                            len(ref_counts['unknown_refs']) + len(ref_counts['ambiguous_refs'])
-                            + len(ref_counts.get('wrong_language_refs', []))
-                        ),
-                        persist_counts=ref_counts,
-                    )
-
-                except LLMTimeoutError as exc:
-                    return self._finalize_failure(
-                        run,
-                        status=AIPipelineStatus.TIMEOUT,
-                        error_label='timeout',
-                        exc=exc,
-                    )
-                except LLMRateLimitError as exc:
-                    return self._finalize_failure(
-                        run,
-                        status=AIPipelineStatus.LLM_ERROR,
-                        error_label='rate_limit',
-                        exc=exc,
-                    )
-                except LLMAuthError as exc:
-                    return self._finalize_failure(
-                        run,
-                        status=AIPipelineStatus.LLM_ERROR,
-                        error_label='auth_error',
-                        exc=exc,
-                    )
-                except PromptParseError as exc:
-                    return self._finalize_failure(
-                        run,
-                        status=AIPipelineStatus.PARSE_ERROR,
-                        error_label='parse_error',
-                        exc=exc,
-                    )
-                except LLMProviderError as exc:
-                    return self._finalize_failure(
-                        run,
-                        status=AIPipelineStatus.LLM_ERROR,
-                        error_label='provider_error',
-                        exc=exc,
-                    )
-
-                final_run = self._finalize_run(
-                    run,
-                    status=AIPipelineStatus.SUCCESS,
-                    created_signals_count=0,
-                    error_message='',
-                )
-            return {'run': final_run, 'snapshot': snapshot}
-
-        except Exception as exc:
-            self._finalize_hard_crash(run, exc)
-            raise
+        # The LLM call outside any transaction (T0b, BasePipeline._single_call_run).
+        return self._single_call_run(open_run=open_run, call=call, persist=persist)
 
     # =========================================================================
     # IDEMPOTENCE — DB dedup (layer 2)
@@ -499,25 +441,3 @@ class PrepCallPipeline(BasePipeline):
         )
 
         return snapshot
-
-    # =========================================================================
-    # HELPERS
-    # =========================================================================
-
-    def _finalize_failure(self, run, *, status, error_label, exc):
-        error_message = f'{error_label}: {exc}'
-        self._log_sub_call(
-            run,
-            stage=_STAGE_NAME,
-            sub_call_meta=None,
-            parsed=None,
-            error=error_message,
-            dropped_count=0,
-        )
-        final_run = self._finalize_run(
-            run,
-            status=status,
-            created_signals_count=0,
-            error_message=error_message,
-        )
-        return {'run': final_run, 'snapshot': None}

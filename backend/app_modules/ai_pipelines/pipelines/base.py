@@ -60,6 +60,15 @@ Run lifecycle
                               PARSE_ERROR / LLM_ERROR / TIMEOUT),
                               created_signals_count, error_message.
 
+A single-call pipeline (Game Plan, deal health, next steps) runs this
+lifecycle through `_single_call_run(...)` (T0b): the run committed on its
+own, the LLM call OUTSIDE any database transaction, then the outputs, the
+sub-call log and the final status in ONE second short transaction. A
+transaction is never held open across an LLM call (45-150 s): Postgres cuts
+a session idle in a transaction beyond idle_in_transaction_session_timeout.
+QualificationSignalsPipeline (transcript_signals.py) still calls its 8
+stages inside one transaction -- T3.
+
 Privacy / RGPD
 --------------
 The raw input (transcript or other prompt input) is NEVER persisted on
@@ -86,15 +95,41 @@ from abc import ABC, abstractmethod
 import hashlib
 import logging
 
+from django.db import transaction
+
 from .. import config as ai_config
 from ..config import get_active_provider_config
 from ..constants import AIPipelineStatus, HARD_CRASH_ERROR_MAX_CHARS
 from ..models import AIPipelineRun
 from ..prompts.base import PromptBuilder, PromptParseError
 from ..providers import get_active_provider, get_provider
+from ..providers.base import (
+    LLMAuthError,
+    LLMProviderError,
+    LLMRateLimitError,
+    LLMTimeoutError,
+)
 
 
 logger = logging.getLogger(__name__)
+
+
+# A known LLM failure -> the run's final status and the error's label. Order
+# matters: the specific provider errors before their parent LLMProviderError.
+LLM_FAILURE_OUTCOMES = (
+    (LLMTimeoutError, AIPipelineStatus.TIMEOUT, 'timeout'),
+    (LLMRateLimitError, AIPipelineStatus.LLM_ERROR, 'rate_limit'),
+    (LLMAuthError, AIPipelineStatus.LLM_ERROR, 'auth_error'),
+    (PromptParseError, AIPipelineStatus.PARSE_ERROR, 'parse_error'),
+    (LLMProviderError, AIPipelineStatus.LLM_ERROR, 'provider_error'),
+)
+_LLM_FAILURES = tuple(exc_type for exc_type, _, _ in LLM_FAILURE_OUTCOMES)
+
+# The run's fields _log_sub_call / _finalize_run change in memory — restored
+# when the second transaction rolls back, so a failure never records the
+# rolled-back success.
+_RUN_AUDIT_FIELDS = ('sub_calls', 'total_tokens_used', 'total_duration_ms',
+                     'status', 'created_signals_count', 'error_message')
 
 
 class BasePipeline(ABC):
@@ -326,6 +361,102 @@ class BasePipeline(ABC):
             created_signals_count=0,
             error_message=f'hard crash: {str(exc)[:HARD_CRASH_ERROR_MAX_CHARS]}',
         )
+
+    # =========================================================================
+    # SINGLE-CALL RUN — the LLM call outside any transaction (T0b)
+    # =========================================================================
+
+    # The stage name of a single-call pipeline (its one sub_calls entry).
+    SINGLE_CALL_STAGE: str = None
+
+    def _single_call_run(self, *, open_run, call, persist):
+        """
+        The lifecycle of a single-call pipeline — the LLM call is made
+        OUTSIDE any database transaction:
+
+          1. `open_run()` -> the AIPipelineRun, RUNNING, committed on its own
+             (a short transaction: _create_run's INSERT);
+          2. `call(run)` -> what the LLM answered (prompts, the call, any
+             validation that writes nothing) — no transaction open: a call of
+             45-150 s never holds one (idle_in_transaction_session_timeout
+             cut the session: 502, nothing written — measured A4);
+          3. ONE second short transaction: `persist(run, called)` writes the
+             outputs and returns (result, sub_call_log, created_signals_count);
+             the sub-call log and the run's SUCCESS are written in it.
+
+        A known LLM failure (LLM_FAILURE_OUTCOMES), at the call or raised
+        while persisting: the outputs rolled back, the run finalised
+        TIMEOUT / LLM_ERROR / PARSE_ERROR, the empty envelope returned. Any
+        other exception: the run finalised LLM_ERROR « hard crash: … », then
+        re-raised. Either way the run is never left RUNNING.
+
+        Returns: persist's result, or self._empty_result(run) on a failure.
+        """
+        run = None
+        try:
+            run = open_run()
+            pristine = {field: getattr(run, field) for field in _RUN_AUDIT_FIELDS}
+            try:
+                called = call(run)
+                with transaction.atomic():
+                    result, sub_call_log, created_signals_count = persist(run, called)
+                    self._log_sub_call(run, stage=self.SINGLE_CALL_STAGE, **sub_call_log)
+                    self._finalize_run(
+                        run,
+                        status=AIPipelineStatus.SUCCESS,
+                        created_signals_count=created_signals_count,
+                        error_message='',
+                    )
+                return result
+            except _LLM_FAILURES as exc:
+                self._restore(run, pristine)
+                return self._finalize_llm_failure(run, exc)
+            except Exception:
+                self._restore(run, pristine)
+                raise
+        except Exception as exc:
+            self._finalize_hard_crash(run, exc)
+            raise
+
+    @staticmethod
+    def _restore(run, pristine):
+        for field, value in pristine.items():
+            setattr(run, field, value)
+
+    def _finalize_llm_failure(self, run, exc):
+        """A known LLM failure: one failed sub-call entry, the run finalised
+        with the failure's status, the empty envelope."""
+        status, label = next(
+            (status, label) for exc_type, status, label in LLM_FAILURE_OUTCOMES
+            if isinstance(exc, exc_type)
+        )
+        error_message = f'{label}: {exc}'
+        self._log_sub_call(
+            run,
+            stage=self.SINGLE_CALL_STAGE,
+            sub_call_meta=None,
+            parsed=None,
+            error=error_message,
+            dropped_count=0,
+            **self._failure_log_extra(),
+        )
+        final_run = self._finalize_run(
+            run,
+            status=status,
+            created_signals_count=0,
+            error_message=error_message,
+        )
+        return self._empty_result(final_run)
+
+    def _failure_log_extra(self):
+        """Extra _log_sub_call kwargs on a failure (deal health: the input
+        bounds applied)."""
+        return {}
+
+    def _empty_result(self, run):
+        """The envelope of a failed run — single-call pipelines with a
+        snapshot; next steps overrides (its signals)."""
+        return {'run': run, 'snapshot': None}
 
     # =========================================================================
     # LLM CALL HELPER (with one retry on parse failure)

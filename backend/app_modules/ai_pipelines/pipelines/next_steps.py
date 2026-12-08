@@ -75,7 +75,10 @@ shared with TranscriptSignalExtractor).
 
 Error handling
 --------------
-Single stage means a single error path. Mapping:
+Lifecycle: BasePipeline._single_call_run (T0b) -- the run created, the LLM
+call outside any transaction, the signals + the run's SUCCESS in one second
+short transaction. Single stage means a single error path
+(LLM_FAILURE_OUTCOMES):
 
     PromptParseError after retry  -> log error in sub_call.
                                       Final status = PARSE_ERROR.
@@ -122,14 +125,11 @@ TranscriptSignalExtractor).
 """
 
 from ..constants import (
-    AIPipelineStatus,
     AIPipelineType,
-    HARD_CRASH_ERROR_MAX_CHARS,
     PIPELINE_CONFIDENCE_MIN,
     PIPELINE_DROP_INFERRED,
     PIPELINE_TEMPERATURES,
 )
-from ..prompts.base import PromptParseError
 from ..prompts.transcript_signals.system import (
     SYSTEM_PROMPT,
     SYSTEM_PROMPT_VERSION,
@@ -147,15 +147,7 @@ from ..prompts.next_steps.next_steps_v3 import (
 )
 from .. import config as ai_config
 from ..providers import get_provider, provider_supports_response_schema
-from ..providers.base import (
-    LLMAuthError,
-    LLMProviderError,
-    LLMRateLimitError,
-    LLMTimeoutError,
-)
 from .base import BasePipeline
-
-from django.db import transaction
 
 
 # Stage identifier used in AIPipelineRun.sub_calls entries. Single
@@ -204,6 +196,8 @@ class NextStepsPipeline(BasePipeline):
 
     TEMPERATURE = PIPELINE_TEMPERATURES[AIPipelineType.NEXT_STEPS]
 
+    SINGLE_CALL_STAGE = _STAGE_NAME
+
     # Safety filter knobs -- read by NextStepExtractor.persist_extracted().
     # Values live in constants.py (S5), one entry per pipeline (evidence-
     # anchored suggestions only).
@@ -244,137 +238,60 @@ class NextStepsPipeline(BasePipeline):
         # an import cycle in future refactors.
         from ..services.next_step_extractor import NextStepExtractor
 
-        run = self._create_run(
-            user=user,
-            client_id=client_id,
-            source_activity=activity,
-            input_text=transcript,
-        )
-
-        try:
-            with transaction.atomic():
-                try:
-                    context_layer = build_context_layer(activity, transcript)
-                    request_layer = build_next_steps_request(transcript)
-
-                    parsed, sub_call_meta = self._call_llm(
-                        system_prompt=SYSTEM_PROMPT,
-                        context=context_layer,
-                        request=request_layer,
-                        response_schema=NEXT_STEPS_RESPONSE_SCHEMA,
-                    )
-
-                    # Defensive: if the LLM returned a JSON shape that lacks
-                    # `signals` we treat it as "zero signals emitted" rather
-                    # than an error -- the safety filter then drops nothing
-                    # and emitted_count=0 is logged in sub_calls.
-                    if isinstance(parsed, dict) and isinstance(parsed.get('signals'), list):
-                        raw_signals = parsed['signals']
-                    else:
-                        raw_signals = []
-
-                    extractor = NextStepExtractor()
-                    persisted, dropped_count = extractor.persist_extracted(
-                        raw_signals=raw_signals,
-                        activity=activity,
-                        user=user,
-                        client_id=client_id,
-                        confidence_min=self.CONFIDENCE_MIN,
-                        drop_inferred=self.DROP_INFERRED,
-                        source_run=run,
-                        transcript=transcript,
-                    )
-
-                    self._log_sub_call(
-                        run,
-                        stage=_STAGE_NAME,
-                        sub_call_meta=sub_call_meta,
-                        parsed=parsed,
-                        error=None,
-                        dropped_count=dropped_count,
-                        persist_counts=extractor.last_persist_counts,
-                    )
-
-                # --- Specific subclasses first, then generic LLMProviderError ---
-                except LLMTimeoutError as exc:
-                    return self._finalize_failure(
-                        run,
-                        status=AIPipelineStatus.TIMEOUT,
-                        error_label='timeout',
-                        exc=exc,
-                    )
-                except LLMRateLimitError as exc:
-                    return self._finalize_failure(
-                        run,
-                        status=AIPipelineStatus.LLM_ERROR,
-                        error_label='rate_limit',
-                        exc=exc,
-                    )
-                except LLMAuthError as exc:
-                    return self._finalize_failure(
-                        run,
-                        status=AIPipelineStatus.LLM_ERROR,
-                        error_label='auth_error',
-                        exc=exc,
-                    )
-                except PromptParseError as exc:
-                    return self._finalize_failure(
-                        run,
-                        status=AIPipelineStatus.PARSE_ERROR,
-                        error_label='parse_error',
-                        exc=exc,
-                    )
-                except LLMProviderError as exc:
-                    return self._finalize_failure(
-                        run,
-                        status=AIPipelineStatus.LLM_ERROR,
-                        error_label='provider_error',
-                        exc=exc,
-                    )
-
-            # --- Atomic block committed: finalize the run as SUCCESS ---
-            final_run = self._finalize_run(
-                run,
-                status=AIPipelineStatus.SUCCESS,
-                created_signals_count=len(persisted),
-                error_message='',
+        def open_run():
+            return self._create_run(
+                user=user,
+                client_id=client_id,
+                source_activity=activity,
+                input_text=transcript,
             )
-            return {'run': final_run, 'signals': persisted}
 
-        except Exception as exc:
-            self._finalize_run(
-                run,
-                status=AIPipelineStatus.LLM_ERROR,
-                created_signals_count=0,
-                error_message=f'hard crash: {str(exc)[:HARD_CRASH_ERROR_MAX_CHARS]}',
+        def call(run):
+            return self._call_llm(
+                system_prompt=SYSTEM_PROMPT,
+                context=build_context_layer(activity, transcript),
+                request=build_next_steps_request(transcript),
+                response_schema=NEXT_STEPS_RESPONSE_SCHEMA,
             )
-            raise
+
+        def persist(run, called):
+            parsed, sub_call_meta = called
+            # Defensive: if the LLM returned a JSON shape that lacks
+            # `signals` we treat it as "zero signals emitted" rather than an
+            # error -- the safety filter then drops nothing and
+            # emitted_count=0 is logged in sub_calls.
+            if isinstance(parsed, dict) and isinstance(parsed.get('signals'), list):
+                raw_signals = parsed['signals']
+            else:
+                raw_signals = []
+
+            extractor = NextStepExtractor()
+            persisted, dropped_count = extractor.persist_extracted(
+                raw_signals=raw_signals,
+                activity=activity,
+                user=user,
+                client_id=client_id,
+                confidence_min=self.CONFIDENCE_MIN,
+                drop_inferred=self.DROP_INFERRED,
+                source_run=run,
+                transcript=transcript,
+            )
+            sub_call_log = {
+                'sub_call_meta': sub_call_meta,
+                'parsed': parsed,
+                'error': None,
+                'dropped_count': dropped_count,
+                'persist_counts': extractor.last_persist_counts,
+            }
+            return {'run': run, 'signals': persisted}, sub_call_log, len(persisted)
+
+        # The LLM call outside any transaction (T0b, BasePipeline._single_call_run).
+        return self._single_call_run(open_run=open_run, call=call, persist=persist)
 
     # =========================================================================
     # HELPERS
     # =========================================================================
 
-    def _finalize_failure(self, run, *, status, error_label, exc):
-        """
-        Log a failed sub-call entry, finalise the run, and return the
-        canonical empty-signals envelope.
-
-        Used by every error path in `.run()` so the audit row is
-        consistent regardless of which exception triggered the failure.
-        """
-        error_message = f'{error_label}: {exc}'
-        self._log_sub_call(
-            run,
-            stage=_STAGE_NAME,
-            sub_call_meta=None,
-            parsed=None,
-            error=error_message,
-            dropped_count=0,
-        )
-        final_run = self._finalize_run(
-            run,
-            status=status,
-            created_signals_count=0,
-            error_message=error_message,
-        )
-        return {'run': final_run, 'signals': []}
+    def _empty_result(self, run):
+        """The canonical empty-signals envelope of a failed run."""
+        return {'run': run, 'signals': []}
