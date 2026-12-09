@@ -285,6 +285,10 @@ NEXT_STEPS_STEP_REF_FORMAT = 'S{order}'
 LLM_PERSON_REF_FORMAT = 'P{index}'
 LLM_PERSON_HOMONYM_LABEL_FORMAT = '{ref} {first_name} ({department})'
 LLM_PERSON_HOMONYM_LABEL_NO_DEPT_FORMAT = '{ref} {first_name}'
+# Refonte v3, R5 (PO) — a homonym ON SCREEN: first name + department, the
+# reference (P1 / P2) stays internal. A homonym without a department keeps its
+# label (the only way to tell the two people apart).
+LLM_PERSON_DISPLAY_NAME_FORMAT = '{first_name} ({department})'
 
 # The outcome of resolving a label the LLM wrote back to a stakeholder
 # (llm_people.stakeholder_for_label, sub-step 5c). Only RESOLVED is written.

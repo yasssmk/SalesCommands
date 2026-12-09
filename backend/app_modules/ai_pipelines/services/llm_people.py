@@ -24,6 +24,7 @@ from ..constants import (
     LABEL_NO_STAKEHOLDER,
     LABEL_RESOLVED,
     LABEL_UNKNOWN,
+    LLM_PERSON_DISPLAY_NAME_FORMAT,
     LLM_PERSON_HOMONYM_LABEL_FORMAT,
     LLM_PERSON_HOMONYM_LABEL_NO_DEPT_FORMAT,
     LLM_PERSON_REF_FORMAT,
@@ -194,6 +195,27 @@ class LLMPeopleRoster:
             if self._label_of(identity, entry) == wanted:
                 return identity
         return None
+
+    def display_names(self):
+        """
+        Refonte v3, R5 — {label: display name} of the homonyms: « P1 Marc
+        (IT) » (the label) and « P1 Marc » (the label as the LLM may shorten
+        it) -> « Marc (IT) » (LLM_PERSON_DISPLAY_NAME_FORMAT). THE table the
+        screen reads (stored in the Game Plan's snapshot at generation): a
+        unique first name is already its display name (no entry); a homonym
+        without a department keeps its label (no entry).
+        """
+        names = {}
+        for identity, ref in self._homonym_refs().items():
+            entry = self._people[identity]
+            if not entry['department']:
+                continue
+            display = LLM_PERSON_DISPLAY_NAME_FORMAT.format(
+                first_name=entry['first_name'], department=entry['department'])
+            names[self._label_of(identity, entry)] = display
+            names[LLM_PERSON_HOMONYM_LABEL_NO_DEPT_FORMAT.format(
+                ref=ref, first_name=entry['first_name'])] = display
+        return names
 
     def _label_of(self, identity, entry):
         first_name = entry['first_name']

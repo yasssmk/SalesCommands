@@ -77,80 +77,109 @@ export const GAME_PLAN_LABELS = {
   // can_run_game_plan false (backend services/game_plan_access.py).
   NOT_ALLOWED:
     "Only an admin, a manager or the owner of this activity or of its deal can generate its Game Plan.",
-  // U3 — the Game Plan v2 (a PLAN), in the meeting's order.
+  // Refonte v3, R5 — the Game Plan v3 (mock-up B4 / B5): two blocks, six
+  // sections in the meeting's order, each one collapsing from its header.
+  BLOCK_BEFORE: "Before the meeting",
+  BLOCK_MEETING: "In the meeting",
   SECTION_CONTEXT: "Context",
   SECTION_OBJECTIVE: "Objective",
-  SECTION_EXPECTATIONS: "Their expectations",
+  SECTION_EXPECTATIONS: "Expectations",
   SECTION_OPENING: "Opening",
   SECTION_DISCOVERY: "Discovery",
   SECTION_ARGUMENTS: "Arguments",
-  SECTION_CLOSING: "Closing",
-  // The verb of each section's key line.
-  SAY: "SAY",
-  ASK: "ASK",
-  GET: "GET",
-  THEY_EXPECT: "THEY EXPECT",
+  // ① the context's three lines.
+  DEAL_STAKE: "Deal stake",
+  STEP_STAKE: "Step stake",
+  TO_VALIDATE: "To validate",
+  // ② the objective: what to bring back (each with its kind), the close.
+  BRING_BACK: "Bring back",
+  BRING_BACK_KIND: { INFO: "Info", AGREEMENT: "Agreement" },
+  CLOSE: "Close",
+  CLOSE_ACTION: { CONFIRM: "Confirm", SCHEDULE: "Schedule" },
+  // ④ the opening's four steps, in order.
+  OPENING_STEPS: [
+    ["purpose", "Purpose"],
+    ["context", "Context"],
+    ["time", "Time"],
+    ["hook", "Hook"],
+  ],
+  // ⑥ the arguments (unchanged since U3).
   ANGLE: "ANGLE",
-  // The folded detail.
-  MORE: (n) => `${n} more`,
-  DETAIL: "detail",
   WHY: "why",
   PRODUCT_PITCH: "Product pitch",
   ALL: "All",
-  // The plans' success criteria, the opening and the closing details.
-  SUCCESS: "Success",
-  TIME: "Time",
-  THEIR_AGENDA: "Their agenda",
-  OUR_AGENDA: "Our agenda",
-  EXPECTED_OUTCOME: "Expected outcome",
-  READING: "Reading",
-  NEXT_STEP: "Next step",
-  WITH_WHOM: "With whom",
-  WHEN: "When",
   ADVANTAGE: "Advantage",
   FEATURE: "What makes it possible",
-  // The discovery's conviction checks (needs_and_urgency, credibility, fit_and_value).
-  NEEDS_AND_URGENCY: "Needs and urgency",
-  CREDIBILITY: "Credibility",
-  FIT_AND_VALUE: "Fit and value",
   // The campaign diagnostic (a campaign activity only).
   CAMPAIGN_DIAGNOSTIC: "Sequence reading",
   NEXT_MOVE: "Next move",
   // The band's meta (U3, PO decision 3).
   GENERATED_ON: (date) => `Generated ${date}`,
-  // Refonte v3, R3 — a Game Plan v3 (schema_version 3) before its view (R5): an INFO.
-  V3_VIEW_PENDING:
-    "This Game Plan uses the new format: its view is coming soon. You can regenerate it at any time.",
+  // R5 — a Game Plan v2 (schema_version 2): its view is retired, an INFO.
+  OLDER_FORMAT: "This Game Plan uses an older format: regenerate it.",
 };
 
 // The plans A / B / C of the objective (StatusPill roles).
 export const GAME_PLAN_PLAN_ROLES = { A: "primary", B: "secondary", C: "secondary" };
-
-// The discovery's conviction checks, in the plan's order (outline v2 keys).
-export const GAME_PLAN_CONVICTION_KEYS = [
-  ["needs_and_urgency", "NEEDS_AND_URGENCY"],
-  ["credibility", "CREDIBILITY"],
-  ["fit_and_value", "FIT_AND_VALUE"],
-];
+// R5 — the kind of a « bring back » item, the action of a close line (StatusPill roles).
+export const GAME_PLAN_BRING_BACK_ROLES = { INFO: "info", AGREEMENT: "success" };
+export const GAME_PLAN_CLOSE_ROLES = { CONFIRM: "success", SCHEDULE: "primary" };
 
 // The Game Plan v3's schema version (refonte v3) — mirrors the backend's
 // ai_pipelines/constants.py PREP_CALL_SCHEMA_V3.
 export const GAME_PLAN_SCHEMA_V3 = 3;
 
 /**
- * A Game Plan snapshot of schema v2 (G10): a PLAN rendered by GamePlanView;
- * otherwise the v1 brief rendering.
+ * A Game Plan snapshot of schema v2 (G10): since R5 an INFO « older format:
+ * regenerate it » (its view is retired); otherwise the v1 brief rendering.
  */
 export function isGamePlanV2Plan(snapshot) {
   return snapshot?.schema_version === 2 && snapshot?.output_kind === "PLAN";
 }
 
 /**
- * A Game Plan snapshot of schema v3 (refonte v3, R3): its view comes with R5
- * — until then an INFO, never the v1 view (it would crash on its context).
+ * A Game Plan snapshot of schema v3 (refonte v3): GamePlanView (R5) — never
+ * the v1 view (it would crash on its context, an object).
  */
 export function isGamePlanV3Plan(snapshot) {
   return snapshot?.schema_version === GAME_PLAN_SCHEMA_V3 && snapshot?.output_kind === "PLAN";
+}
+
+// The characters a name is made of: a label is replaced as a WHOLE word
+// (« P1 Marc » never inside « P1 Marcel » nor « XP1 Marc »).
+const NAME_CHAR = "[\\p{L}\\p{N}_]";
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Refonte v3, R5 — THE one place a Game Plan's homonym labels become their
+ * names on screen (PO: « P1 Marc » -> « Marc (IT) », P1 / P2 stay internal).
+ * The table is the snapshot's display_names, computed by the prompt's roster
+ * at generation (backend LLMPeopleRoster.display_names): every string of the
+ * brief, at any depth, has each label replaced — the longest first, as a
+ * whole word. A new object: the stored brief is never changed.
+ * @param {*} brief - the snapshot's brief.
+ * @param {Object<string, string>} [displayNames] - label -> display name.
+ * @returns {*} the brief to show (the same object without a table).
+ */
+export function gamePlanDisplayBrief(brief, displayNames) {
+  const labels = Object.keys(displayNames || {}).sort((a, b) => b.length - a.length);
+  if (labels.length === 0) return brief;
+  const pattern = new RegExp(
+    `(?<!${NAME_CHAR})(?:${labels.map(escapeRegExp).join("|")})(?!${NAME_CHAR})`,
+    "gu",
+  );
+  const show = (value) => {
+    if (typeof value === "string") return value.replace(pattern, (label) => displayNames[label]);
+    if (Array.isArray(value)) return value.map(show);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, show(v)]));
+    }
+    return value;
+  };
+  return show(brief);
 }
 
 /**

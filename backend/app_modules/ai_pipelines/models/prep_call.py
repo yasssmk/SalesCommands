@@ -105,6 +105,17 @@ class PrepCallSnapshot(ModuleBaseModel, ClientScopeManager.ModelMixin):
         ),
     )
 
+    # Refonte v3, R5 — the homonyms on screen: {label: display name}
+    # (LLMPeopleRoster.display_names of the prompt's roster, AT GENERATION —
+    # P1 / P2 depend on who was registered then). Applied by the front in one
+    # place; {} before R5 and without homonyms.
+    display_names = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name=_('Display Names'),
+        help_text=_('Homonym label -> name shown on screen (« P1 Marc (IT) » -> « Marc (IT) »).'),
+    )
+
     brief = models.JSONField(
         verbose_name=_('Structured Brief'),
         help_text=_(

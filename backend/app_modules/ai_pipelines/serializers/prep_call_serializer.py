@@ -109,6 +109,7 @@ class PrepCallSnapshotSerializer(
             'deal_health_snapshot',
             'deal_health_schema_version',
             'brief',
+            'display_names',          # R5: the homonyms on screen
             'input_hash',
             'snapshot_date',
             'pipeline_run',

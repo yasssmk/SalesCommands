@@ -10,6 +10,9 @@
 // view writes brief.context, an OBJECT in v3: « Objects are not valid as a
 // React child », the tab crashed.
 //
+// Refonte v3, R5: the v3 view is there (R5GamePlanV3View.test.jsx); in the
+// tab, a v3 shows it and a v2 becomes an INFO to regenerate it.
+//
 // Real path: ActivityPreparationTab rendered (Testing Library), its snapshot
 // served by the mocked SWR, in the project theme.
 
@@ -81,30 +84,29 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("R3 — a Game Plan v3 snapshot, before the v3 view (R5)", () => {
-  it("does not crash: an INFO says its view is coming, Regenerate stays", () => {
+describe("R3 / R5 — a Game Plan v3 snapshot in the tab", () => {
+  it("R5: its view, in the tab — no INFO, Regenerate stays", () => {
     snapshotState.snapshot = {
       id: "s3", schema_version: GAME_PLAN_SCHEMA_V3, output_kind: "PLAN",
-      created_at: "2026-12-08T10:00:00Z", brief: V3_BRIEF,
+      created_at: "2026-12-08T10:00:00Z", brief: V3_BRIEF, display_names: {},
     };
 
     renderTab();
 
-    const notice = screen.getByRole("status");
-    expect(notice).toHaveTextContent(GAME_PLAN_LABELS.V3_VIEW_PENDING);
+    expect(screen.getByTestId("game-plan-block-before")).toBeInTheDocument();
+    expect(screen.getByText(V3_BRIEF.context.deal_stake)).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /regenerat/i })).toBeEnabled();
-    // An INFO, never red.
+    // An INFO-free view, never red; nothing of the v1 view (its mode chip).
     expect(document.querySelector('[class*="MuiAlert-standardError"]')).toBeNull();
-    // Nothing of the v1 view (its mode chip) nor of the v2 one (its sections).
     expect(screen.queryByText("DISCOVERY")).not.toBeInTheDocument();
-    expect(screen.queryByText(GAME_PLAN_LABELS.SECTION_CLOSING)).not.toBeInTheDocument();
   });
 
   it("the schema version mirrors the backend's PREP_CALL_SCHEMA_V3", () => {
     expect(GAME_PLAN_SCHEMA_V3).toBe(3);
   });
 
-  it("a v2 PLAN keeps its view (U3)", () => {
+  it("R5: a v2 PLAN in the tab is an INFO to regenerate it, no crash", () => {
     snapshotState.snapshot = {
       id: "s2", schema_version: 2, output_kind: "PLAN", created_at: "2026-11-20T10:00:00Z",
       brief: { context: "Second call.", objective: { plans: [] }, closing: {} },
@@ -112,7 +114,8 @@ describe("R3 — a Game Plan v3 snapshot, before the v3 view (R5)", () => {
 
     renderTab();
 
-    expect(screen.getByText("Second call.")).toBeInTheDocument();
-    expect(screen.queryByText(GAME_PLAN_LABELS.V3_VIEW_PENDING)).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(GAME_PLAN_LABELS.OLDER_FORMAT);
+    expect(screen.getByRole("button", { name: /regenerat/i })).toBeEnabled();
+    expect(screen.queryByText("Second call.")).not.toBeInTheDocument();
   });
 });

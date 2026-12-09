@@ -306,6 +306,7 @@ class PrepCallPipeline(BasePipeline):
                 client_id=client_id,
                 output_kind=output_kind,
                 schema_version=output['schema_version'],
+                display_names=people.roster.display_names() if people is not None else {},
             )
             sub_call_log = {
                 'sub_call_meta': sub_call_meta,
@@ -436,7 +437,8 @@ class PrepCallPipeline(BasePipeline):
     @staticmethod
     def _persist_snapshot(*, plan, activity, target_contact, input_pack,
                           input_hash, run, user, client_id,
-                          output_kind=PrepCallOutputKind.PLAN, schema_version=PREP_CALL_SCHEMA_V3):
+                          output_kind=PrepCallOutputKind.PLAN, schema_version=PREP_CALL_SCHEMA_V3,
+                          display_names=None):
         """The Game Plan (its output's schema_version, no brief_mode) with the trace
         of the deal-health snapshot it read (G2 columns): the pack's
         deal_health block — read inside the tenant by the canonical reader
@@ -452,6 +454,7 @@ class PrepCallPipeline(BasePipeline):
             input_hash=input_hash,
             output_kind=output_kind,
             schema_version=schema_version,
+            display_names=display_names or {},                  # R5
             deal_health_snapshot_id=deal_health.get('snapshot_id'),
             deal_health_schema_version=deal_health.get('schema_version'),
         )

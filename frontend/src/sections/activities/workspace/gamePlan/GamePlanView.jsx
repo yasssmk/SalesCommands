@@ -16,7 +16,8 @@ import StatusPill from 'components/chips/StatusPill';
 import LabeledValue from 'components/display/LabeledValue';
 import Surface from 'components/display/Surface';
 import {
-  GAME_PLAN_CONVICTION_KEYS,
+  GAME_PLAN_BRING_BACK_ROLES,
+  GAME_PLAN_CLOSE_ROLES,
   GAME_PLAN_LABELS as L,
   GAME_PLAN_PLAN_ROLES,
 } from 'api/aiPipelines/prepCall';
@@ -27,114 +28,170 @@ import GamePlanSection, {
   GamePlanKeyLine,
 } from 'sections/activities/workspace/gamePlan/GamePlanSection';
 
-// ==============================|| GAME PLAN v2 — THE PLAN ||============================== //
+// ==============================|| GAME PLAN v3 — THE PLAN ||============================== //
 //
-// Sprint 2 Game Plan, U3 — the Game Plan v2 (output_kind PLAN, outline v2 /
-// v2.1) read in the middle of a meeting (layout validated by the PO): the 7
-// sections in the meeting's order, each one's key line first and its detail
-// folded; the context, the plans A / B / C and the closing always open; the
-// campaign diagnostic only when it exists; the participants' pills filter the
-// arguments (⑥ only). No mode label (a single Game Plan mode since G10).
+// Refonte v3, R5 — the Game Plan v3 (schema_version 3; mock-up B4 / B5
+// validated by the PO), read before then in the middle of a meeting: two
+// blocks seen as such — « Before the meeting » (① Context, ② Objective,
+// ③ Expectations), « In the meeting » (④ Opening, ⑤ Discovery, ⑥ Arguments)
+// —, each section collapsing from its header (GamePlanSection), all open.
+// A line's weight carries its role: what matters in the theme's bold body,
+// its detail in the muted caption below (no label repeating the title).
+// The plan comes with its homonyms already shown by name
+// (gamePlanDisplayBrief, PrepCallBrief). `serves` / `basis` of the discovery
+// and the refs of the close (PA1) stay server side.
 
-const folded = (n) => (n > 0 ? L.MORE(n) : null);
-
-function Expectations({ items }) {
-  const [first, ...rest] = items;
-  if (!first) return null;
-  return (
-    <>
-      <GamePlanKeyLine verb={L.THEY_EXPECT}>{first}</GamePlanKeyLine>
-      {rest.length > 0 && (
-        <GamePlanFold label={folded(rest.length)}>
-          <Stack spacing={0.75}>
-            {rest.map((item, i) => (
-              <GamePlanKeyLine key={i} verb={L.THEY_EXPECT}>{item}</GamePlanKeyLine>
-            ))}
-          </Stack>
-        </GamePlanFold>
-      )}
-    </>
-  );
-}
-
-Expectations.propTypes = { items: PropTypes.arrayOf(PropTypes.string).isRequired };
-
-function Opening({ opening }) {
-  const details = [
-    [L.TIME, opening.time],
-    [L.THEIR_AGENDA, opening.client_agenda],
-    [L.OUR_AGENDA, opening.our_agenda],
-    [L.EXPECTED_OUTCOME, opening.expected_outcome],
-  ].filter(([, value]) => value);
-  return (
-    <>
-      <GamePlanKeyLine verb={L.SAY}>{opening.objective}</GamePlanKeyLine>
-      {details.length > 0 && (
-        <GamePlanFold label={L.DETAIL}>
-          <Stack spacing={1}>
-            {details.map(([label, value]) => (
-              <LabeledValue key={label} label={label} value={value} dense />
-            ))}
-          </Stack>
-        </GamePlanFold>
-      )}
-    </>
-  );
-}
-
-Opening.propTypes = { opening: PropTypes.object.isRequired };
-
-// The questions to ask: the missing information first, then the conviction
-// checks (their reading as the note).
-function discoveryQuestions(discovery) {
-  const missing = (discovery?.missing_info || []).map((m) => ({
-    question: m.question, note: m.item,
-  }));
-  const conviction = GAME_PLAN_CONVICTION_KEYS
-    .map(([key, labelKey]) => {
-      const check = discovery?.conviction?.[key];
-      return check?.question
-        ? { question: check.question, note: `${L[labelKey]} — ${check.reading}` }
-        : null;
-    })
-    .filter(Boolean);
-  return [...missing, ...conviction];
-}
-
-function Question({ question, note }) {
+// A strong line, and its finer lines below.
+function Item({ children, details = [] }) {
   const aq = useTheme().aphoriQ;
   return (
     <Box>
-      <GamePlanKeyLine verb={L.ASK}>{question}</GamePlanKeyLine>
-      {note && (
-        <Typography variant="caption" sx={{ color: aq.text.muted, display: 'block' }}>
-          {note}
+      <Typography variant="body2" color="text.primary" fontWeight={600}>{children}</Typography>
+      {details.filter(Boolean).map((detail, i) => (
+        <Typography key={i} variant="caption" sx={{ color: aq.text.muted, display: 'block' }}>
+          {detail}
         </Typography>
-      )}
+      ))}
     </Box>
   );
 }
 
-Question.propTypes = { question: PropTypes.string.isRequired, note: PropTypes.string };
+Item.propTypes = { children: PropTypes.node, details: PropTypes.arrayOf(PropTypes.node) };
 
-function Discovery({ discovery }) {
-  const [first, ...rest] = discoveryQuestions(discovery);
-  if (!first) return null;
+// A pill (a role of the palette) before a line.
+function PillLine({ label, role, children }) {
+  return (
+    <Stack direction="row" spacing={1} alignItems="baseline">
+      <StatusPill label={label} colorText={`${role}.main`} colorBg={`${role}.lighter`} />
+      <Box sx={{ minWidth: 0 }}>{children}</Box>
+    </Stack>
+  );
+}
+
+PillLine.propTypes = { label: PropTypes.node, role: PropTypes.string.isRequired, children: PropTypes.node };
+
+// A sub-heading inside a section (« Bring back », « Close »).
+function SubHeading({ children }) {
+  const aq = useTheme().aphoriQ;
+  return (
+    <Typography variant="caption" sx={{ color: aq.text.muted, fontWeight: 600, display: 'block' }}>
+      {children}
+    </Typography>
+  );
+}
+
+SubHeading.propTypes = { children: PropTypes.node };
+
+// One of the two blocks.
+function Block({ testId, title, children }) {
+  return (
+    <Surface level="level1" p={2} data-testid={testId}>
+      <Stack spacing={2}>
+        <Typography variant="subtitle1" fontWeight={600}>{title}</Typography>
+        {children}
+      </Stack>
+    </Surface>
+  );
+}
+
+Block.propTypes = { testId: PropTypes.string.isRequired, title: PropTypes.node, children: PropTypes.node };
+
+function Context({ context, diagnostic }) {
   return (
     <>
-      <Question {...first} />
-      {rest.length > 0 && (
-        <GamePlanFold label={folded(rest.length)}>
+      <LabeledValue label={L.DEAL_STAKE} value={context?.deal_stake} dense />
+      <LabeledValue label={L.STEP_STAKE} value={context?.step_stake} dense />
+      <LabeledValue label={L.TO_VALIDATE} value={context?.to_validate} dense />
+      {/* The campaign diagnostic — a campaign activity only, when it exists */}
+      {diagnostic && (
+        <Surface level="level2" p={1.5} data-testid="game-plan-campaign-diagnostic">
           <Stack spacing={1}>
-            {rest.map((q, i) => <Question key={i} {...q} />)}
+            <LabeledValue label={L.CAMPAIGN_DIAGNOSTIC} value={diagnostic.reading} dense />
+            <LabeledValue label={L.NEXT_MOVE} value={diagnostic.next_move} dense />
           </Stack>
-        </GamePlanFold>
+        </Surface>
       )}
     </>
   );
 }
 
-Discovery.propTypes = { discovery: PropTypes.object };
+Context.propTypes = { context: PropTypes.object, diagnostic: PropTypes.object };
+
+function Objective({ objective }) {
+  const aq = useTheme().aphoriQ;
+  const plans = objective?.plans || [];
+  const bringBack = objective?.bring_back || [];
+  const close = objective?.close || {};
+  const planned = close.planned || [];
+  return (
+    <>
+      {plans.map((p) => (
+        <PillLine key={p.label} label={p.label} role={GAME_PLAN_PLAN_ROLES[p.label] || 'secondary'}>
+          <Item details={[p.success]}>{p.goal}</Item>
+        </PillLine>
+      ))}
+      {bringBack.length > 0 && (
+        <Stack spacing={0.75} data-testid="game-plan-bring-back">
+          <SubHeading>{L.BRING_BACK}</SubHeading>
+          {bringBack.map((b, i) => (
+            <PillLine
+              key={i}
+              label={L.BRING_BACK_KIND[b.kind] || b.kind}
+              role={GAME_PLAN_BRING_BACK_ROLES[b.kind] || 'secondary'}
+            >
+              <Typography variant="body2" color="text.primary">{b.item}</Typography>
+            </PillLine>
+          ))}
+        </Stack>
+      )}
+      <Stack spacing={0.75} data-testid="game-plan-close">
+        <SubHeading>{L.CLOSE}</SubHeading>
+        {/* The agreement to get, highlighted by the accent */}
+        {close.agreement && (
+          <Surface
+            level="level2"
+            p={1.25}
+            sx={{ borderLeftStyle: 'solid', borderLeftWidth: aq.border.width.thick, borderLeftColor: aq.accent }}
+            data-testid="game-plan-close-agreement"
+          >
+            <Typography variant="body2" color="text.primary" fontWeight={600}>{close.agreement}</Typography>
+          </Surface>
+        )}
+        {planned.map((entry, i) => (
+          <PillLine
+            key={i}
+            label={L.CLOSE_ACTION[entry.action] || entry.action}
+            role={GAME_PLAN_CLOSE_ROLES[entry.action] || 'secondary'}
+          >
+            <Typography variant="body2" color="text.primary">{entry.line}</Typography>
+          </PillLine>
+        ))}
+      </Stack>
+    </>
+  );
+}
+
+Objective.propTypes = { objective: PropTypes.object };
+
+function Opening({ opening }) {
+  const aq = useTheme().aphoriQ;
+  return L.OPENING_STEPS.map(([key, label], i) => (
+    <Stack
+      key={key}
+      direction="row"
+      spacing={1}
+      alignItems="baseline"
+      data-testid={`game-plan-opening-step-${i + 1}`}
+    >
+      <Typography variant="caption" sx={{ color: aq.text.muted, fontWeight: 600, flexShrink: 0 }}>
+        {`${i + 1}.`}
+      </Typography>
+      <Item details={[label]}>{opening?.[key]}</Item>
+    </Stack>
+  ));
+}
+
+Opening.propTypes = { opening: PropTypes.object };
 
 // The people of ⑥: the participants' angles and the arguments, merged by ref
 // (the participants' order first).
@@ -226,99 +283,60 @@ function Arguments({ plan }) {
 Arguments.propTypes = { plan: PropTypes.object.isRequired };
 
 export default function GamePlanView({ plan }) {
-  const theme = useTheme();
-  const aq = theme.aphoriQ;
-  const plans = plan.objective?.plans || [];
-  const diagnostic = plan.campaign_diagnostic;
-  const closing = plan.closing || {};
-
   return (
-    <Stack spacing={3}>
-      {/* ① Context — always open */}
-      <GamePlanSection index={1} title={L.SECTION_CONTEXT}>
-        <Typography variant="body2" color="text.primary">{plan.context}</Typography>
-      </GamePlanSection>
-
-      {/* The campaign diagnostic — a campaign activity only, when it exists */}
-      {diagnostic && (
-        <Surface level="level1" p={1.5} data-testid="game-plan-campaign-diagnostic">
-          <Stack spacing={1}>
-            <LabeledValue label={L.CAMPAIGN_DIAGNOSTIC} value={diagnostic.reading} />
-            <LabeledValue label={L.NEXT_MOVE} value={diagnostic.next_move} />
-          </Stack>
-        </Surface>
-      )}
-
-      {/* ② Objective — the plans A / B / C, always open */}
-      <GamePlanSection index={2} title={L.SECTION_OBJECTIVE}>
-        {plans.map((p) => (
-          <Stack key={p.label} direction="row" spacing={1} alignItems="baseline">
-            <StatusPill
-              label={p.label}
-              colorText={`${GAME_PLAN_PLAN_ROLES[p.label] || 'secondary'}.main`}
-              colorBg={`${GAME_PLAN_PLAN_ROLES[p.label] || 'secondary'}.lighter`}
-            />
-            <Box>
-              <Typography variant="body2" color="text.primary">{p.goal}</Typography>
-              {p.success_criteria && (
-                <Typography variant="caption" sx={{ color: aq.text.muted, display: 'block' }}>
-                  {`${L.SUCCESS}: ${p.success_criteria}`}
-                </Typography>
-              )}
-            </Box>
-          </Stack>
-        ))}
-      </GamePlanSection>
-
-      {/* ③ Their expectations */}
-      <GamePlanSection index={3} title={L.SECTION_EXPECTATIONS}>
-        <Expectations items={plan.client_expectations || []} />
-      </GamePlanSection>
-
-      {/* ④ Opening */}
-      <GamePlanSection index={4} title={L.SECTION_OPENING}>
-        {plan.opening && <Opening opening={plan.opening} />}
-      </GamePlanSection>
-
-      {/* ⑤ Discovery */}
-      <GamePlanSection index={5} title={L.SECTION_DISCOVERY}>
-        <Discovery discovery={plan.discovery} />
-      </GamePlanSection>
-
-      {/* ⑥ Arguments — per participant, filtered by the pills */}
-      <GamePlanSection index={6} title={L.SECTION_ARGUMENTS}>
-        <Arguments plan={plan} />
-      </GamePlanSection>
-
-      {/* ⑦ Closing — always open, marked by the accent */}
-      <Surface
-        level="level1"
-        p={1.5}
-        sx={{ borderLeftWidth: aq.border.width.thick, borderLeftColor: aq.accent }}
-      >
-        <GamePlanSection index={7} title={L.SECTION_CLOSING}>
-          <GamePlanKeyLine verb={L.GET}>{closing.keep_control}</GamePlanKeyLine>
-          <LabeledValue label={L.NEXT_STEP} value={closing.next_step} dense />
-          <LabeledValue label={L.WITH_WHOM} value={closing.with_whom} dense />
-          <LabeledValue label={L.WHEN} value={closing.when} dense />
+    <Stack spacing={2}>
+      <Block testId="game-plan-block-before" title={L.BLOCK_BEFORE}>
+        <GamePlanSection index={1} title={L.SECTION_CONTEXT}>
+          <Context context={plan.context} diagnostic={plan.campaign_diagnostic} />
         </GamePlanSection>
-      </Surface>
+        <GamePlanSection index={2} title={L.SECTION_OBJECTIVE}>
+          <Objective objective={plan.objective} />
+        </GamePlanSection>
+        <GamePlanSection index={3} title={L.SECTION_EXPECTATIONS}>
+          {(plan.expectations || []).map((e, i) => (
+            <Item key={i} details={[e.how, e.why]}>{e.point}</Item>
+          ))}
+        </GamePlanSection>
+      </Block>
+
+      <Block testId="game-plan-block-meeting" title={L.BLOCK_MEETING}>
+        <GamePlanSection index={4} title={L.SECTION_OPENING}>
+          <Opening opening={plan.opening} />
+        </GamePlanSection>
+        <GamePlanSection index={5} title={L.SECTION_DISCOVERY}>
+          {(plan.discovery || []).map((q, i) => (
+            <Item key={i} details={[q.question]}>{q.info}</Item>
+          ))}
+        </GamePlanSection>
+        {/* ⑥ Arguments — per participant, filtered by the pills (unchanged) */}
+        <GamePlanSection index={6} title={L.SECTION_ARGUMENTS}>
+          <Arguments plan={plan} />
+        </GamePlanSection>
+      </Block>
     </Stack>
   );
 }
 
 GamePlanView.propTypes = {
-  /** The snapshot's brief: a Game Plan v2 (outline v2 / v2.1). */
+  /** The snapshot's brief: a Game Plan v3 (schema_version 3), its homonyms
+   *  already shown by name (gamePlanDisplayBrief). */
   plan: PropTypes.shape({
-    context: PropTypes.string,
-    objective: PropTypes.shape({ plans: PropTypes.array }),
-    client_expectations: PropTypes.arrayOf(PropTypes.string),
-    opening: PropTypes.object,
-    discovery: PropTypes.object,
-    argumentation: PropTypes.array,
-    closing: PropTypes.object,
-    product_pitch: PropTypes.array,
-    participants: PropTypes.array,
+    context: PropTypes.shape({
+      deal_stake: PropTypes.string,
+      step_stake: PropTypes.string,
+      to_validate: PropTypes.string,
+    }),
     campaign_diagnostic: PropTypes.object,
+    objective: PropTypes.shape({
+      plans: PropTypes.array,
+      bring_back: PropTypes.array,
+      close: PropTypes.object,
+    }),
+    expectations: PropTypes.array,
+    opening: PropTypes.object,
+    discovery: PropTypes.array,
+    argumentation: PropTypes.array,
+    participants: PropTypes.array,
+    product_pitch: PropTypes.array,
   }).isRequired,
 };
