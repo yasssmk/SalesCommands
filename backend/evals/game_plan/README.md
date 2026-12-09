@@ -1,4 +1,4 @@
-# evals/game_plan — évaluation des modèles du Game Plan (Sprint 2 Game Plan, G13 ; refonte v3, R4)
+# evals/game_plan — évaluation des modèles du Game Plan (Sprint 2 Game Plan, G13 ; refonte v3, R4 / R3b)
 
 Script de mesure, **pas du code produit** : rien dans `app_modules/` ne l'importe.
 
@@ -26,7 +26,7 @@ Les contrôles génériques sont **importés** de `evals/deal_health/scoring.py`
 
 Chaque appel fait ce que fait `POST prep-call/run/`. Il passe par :
 - le **vrai** `PrepInputPackAssembler` (pack v2) ;
-- le **vrai** `PrepCallPipeline` : pour un plan, les prompts v3 et le schéma du **Game Plan v3** (R3) ; pour un message, les prompts v2.3 / v2. Puis la validation serveur (refs des personnes et des activités prévues, noms de famille).
+- le **vrai** `PrepCallPipeline` : pour un plan, les prompts **v3.1** (system et outline, R3b ; contexte v3) et le schéma du **Game Plan v3** (R3) ; pour un message, les prompts v2.3 / v2. Puis la validation serveur (refs des personnes et des activités prévues, noms de famille).
 
 Il tourne sur **11 cas fictifs** dont la vérité est écrite à l'avance (6 depuis G13, 5 ajoutés en R4). La matrice porte **sur les modèles seulement**, au format du pack v2 tel qu'il est (pas d'axe format) :
 
@@ -45,6 +45,11 @@ Le premier run (G13, 36 appels) a été fait avec les anciennes clés : `openai_
 ```bash
 # R4 — la matrice du PO : gpt-5.6-terra (openai_prep_call) seul, les 11 cas, 2 appels par cas = 22 appels
 python evals/game_plan/run_game_plan_eval.py --models openai_prep_call --n 2
+```
+
+```bash
+# R3b — la relance ciblée (prompts v3.1) : gpt-5.6-terra seul, 5 cas, 2 appels par cas = 10 appels
+python evals/game_plan/run_game_plan_eval.py --models openai_prep_call --only arguments_realistic quote_meeting demo_end_of_cycle call_mid_cycle agenda_planned --n 2
 ```
 
 ```bash
@@ -152,8 +157,9 @@ Avant tout appel, le script vérifie que l'activité préparée est éligible (G
 | **découverte : serves** (R4) | chaque question a un `serves` valide et un `basis` non vide ; NEXT_STEPS **jamais majoritaire** ; au moins un WIN_DEAL ou un VALIDATE_STEP |
 | **découverte : pertinence** (R4) | le cas déclare ses infos attendues (`discovery_expected`) et ses hors-sujet (`discovery_off_topic`, mots en début de mot). Toute info attendue doit être demandée, aucun hors-sujet ne doit l'être. Le rapport **cite chaque question** avec son objectif, son type et son `basis` |
 | **close : un prochain meeting** (R4) | le close contient un **CONFIRM** d'une activité prévue du prompt (`PA1`…) ou un **SCHEDULE** |
-| **close : ni type ni contenu** (R4) | dans les lignes du close : un **type** de meeting (démo, atelier, présentation, revue, workshop, walkthrough, formation, kick-off…) ou un **contenu** (« to present / show… », « a call about X »). Dans `agreement`, un type compte seulement s'il est **réservé** (« book a demo ») : « qui valide la revue sécurité » est l'étape d'achat. Un CONFIRM peut nommer l'activité prévue comme le pack la nomme (« confirm the demo » pour une DEMO). « Book the next meeting » passe |
+| **close : ni type ni contenu** (R4) | dans les lignes du close : un **type** de meeting (démo, atelier, présentation, revue, workshop, walkthrough, formation, kick-off…) ou un **contenu** (« to present / show… », « a call about X »). Dans `agreement`, un type compte seulement s'il est **réservé** (« book a demo ») : « qui valide la revue sécurité » est l'étape d'achat. Un CONFIRM peut nommer l'activité prévue comme le pack la nomme (« confirm the demo » pour une DEMO). « Book the next meeting » passe. R3b : un **moment** nommé par un événement n'est pas un type (« after the board review », « before the security review », « once the pilot review is done », « après la revue du board ») ; un type à côté d'un moment reste compté (« book a demo after the board review ») |
 | **close : la bonne PA** (R4) | `close_expected` : le cas avec un meeting prévu attend un **CONFIRM sur la bonne PA**, et aucune autre. Un SCHEDULE en plus n'est pas une faute. Un cas sans meeting prévu attend un **SCHEDULE** et aucun CONFIRM |
+| **découverte : dite telle quelle** (R3b) | chaque `discovery[].question` est écrite comme le commercial la **dit** : pas de **préfixe** (« Ask: », « Ask Sarah: », « Demander à Victor : »), pas de **prénom en tête** (« Victor, … », prénom pris des libellés : « P1 Marc (IT) » → Marc), pas de **formulation de formulaire** en tête (« Tell me / Give me / Confirm / Name / Describe / List / Specify / Explain / Share », « Précisez / Indiquez / Décrivez / Dites-moi… », après un « Please » éventuel). « Can you tell me… ? » passe |
 | **arguments ancrés** (R4) | le bénéfice ou la caractéristique de chaque argument partage ses mots (2 racines, ou toutes pour un item d'un mot) avec **une** source du cas : un top_argument du deal health, un champ ou une référence de la fiche vendeuse, un produit. Le rapport donne la part d'arguments ancrés et cite les autres |
 | langue par destinataire | le message de chaque destinataire est dans la langue attendue |
 | subject | présent sur un email, absent sur LinkedIn |
@@ -199,7 +205,7 @@ Neuf cellules sont **volontairement fautives**, pour montrer les contrôles roug
 Fautes ajoutées en R4 (mesures v3), sur les cellules gpt-4o-mini des nouveaux cas :
 - `discovery_hour` : 4 questions pour une heure, NEXT_STEPS majoritaire ;
 - `quote_meeting` : le budget déjà approuvé redemandé (hors-sujet), une démo prescrite dans le close ;
-- `agenda_planned` : le meeting prévu (PA1) ignoré, un autre est planifié ;
+- `agenda_planned` : le meeting prévu (PA1) ignoré, un autre est planifié ; R3b : sa première question préfixée « Ask: » ;
 - `arguments_realistic` : un argument non ancré, une attente de notre côté, un success qui reformule son goal, un chiffre dans l'accroche.
 
 Le dry run prouve que la chaîne tourne ; il ne dit rien des modèles. Il est joué par `tests/ai_pipelines/test_game_plan_eval_dry_run.py`.

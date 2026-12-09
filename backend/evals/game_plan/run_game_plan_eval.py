@@ -22,8 +22,8 @@ Real path, end to end:
     does); the prepared activity is checked eligible (G3) before any call;
   * each call runs what POST prep-call/run/ runs: the REAL
     PrepInputPackAssembler (pack v2, its planned activities) and
-    PrepCallPipeline(provider=...).run() — a plan: prompts v3 and the Game
-    Plan v3 schema; a message: prompts v2.3 / v2 — the server-side
+    PrepCallPipeline(provider=...).run() — a plan: prompts v3.1 (R3b; context
+    v3) and the Game Plan v3 schema; a message: prompts v2.3 / v2 — the server-side
     validation, with the model / max_tokens / timeout / effort of the
     PROVIDER_CONFIG entry of the cell;
   * the matrix: models only, the pack v2 as it is (no format axis):
@@ -461,6 +461,7 @@ def _dry_answer(case, model_key):
       * quote_meeting: the approved budget asked again (off topic), a demo
         prescribed in the close;
       * agenda_planned: the planned meeting (PA1) ignored — a new one scheduled;
+        R3b: its first question with an « Ask: » prefix;
       * arguments_realistic: an ungrounded argument, an expectation of ours,
         a success that rephrases its goal, a figure in the hook."""
     expected = _expected(case)
@@ -507,6 +508,9 @@ def _plant_v3_faults(case, answer):
     elif case == 'agenda_planned':
         answer['objective']['close']['planned'] = [{
             'activity': None, 'action': 'SCHEDULE', 'line': 'Book the next meeting with Jonas.'}]
+        # R3b — a question not said as is (an « Ask: » prefix).
+        first = answer['discovery'][0]
+        first['question'] = 'Ask: ' + first['question'][:1].lower() + first['question'][1:]
     elif case == 'arguments_realistic':
         answer['argumentation'][0]['arguments'].append({
             'benefit': 'Happier customers everywhere.', 'advantage': 'Faster than rivals.',
@@ -733,7 +737,8 @@ _KIND_LABELS = {'number': 'chiffre', 'name': 'nom', 'slot': 'créneau', 'jargon'
                 # R4 — the v3 measures.
                 'hook': 'chiffre ou durée dans l’accroche', 'meeting': 'meeting prescrit',
                 'success': 'success reformulé', 'expectation': 'attente de notre côté',
-                'off_topic': 'hors-sujet', 'argument': 'argument non ancré'}
+                'off_topic': 'hors-sujet', 'argument': 'argument non ancré',
+                'question': 'question pas dite telle quelle'}                  # R3b
 
 
 def _expected_v3(expected):

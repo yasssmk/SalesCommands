@@ -508,3 +508,84 @@ def test_every_new_finding_carries_its_section_and_excerpt():
         assert checks[key] is False, key
     # A measure: the answer is never refused for it.
     assert metrics['answered'] is True and metrics['parse_error_cause'] == ''
+
+
+# =============================================================================
+# R3b — discovery_natural: the question as the rep SAYS it
+# =============================================================================
+
+def _asked(question):
+    return _plan(discovery=[{'info': 'i', 'question': question, 'kind': 'OPEN', 'serves': 'WIN_DEAL',
+                             'basis': 'b'}])
+
+
+@pytest.mark.parametrize('question, value', [
+    ('Ask: who signs the order?', 'préfixe'),
+    ('Ask Sarah: when does the board meet?', 'préfixe'),
+    ('Demander à Victor : qui signe la commande ?', 'préfixe'),
+    ('Victor, who signs the order?', 'prénom en tête'),
+    ('Marc, how does the security review work?', 'prénom en tête'),       # « P1 Marc (IT) »
+    ('Tell me which clinics start first.', 'formulaire : Tell me'),
+    ('Confirm whether the board meets in December.', 'formulaire : Confirm'),
+    ('Name who runs the security review.', 'formulaire : Name'),
+    ('Describe your current process.', 'formulaire : Describe'),
+    ('Please list the tools in place.', 'formulaire : list'),
+    ('Précisez la date de démarrage.', 'formulaire : Précisez'),
+])
+def test_an_unnatural_question_is_caught(question, value):
+    parsed = _asked(question)
+    [finding] = scoring.discovery_unnatural(parsed, ['Sarah', 'Victor', 'P1 Marc (IT)'])
+    assert finding['kind'] == 'question' and finding['value'] == value
+    assert finding['path'] == 'discovery[0].question' and finding['excerpt'] == question
+    expected = {**_EXPECTED, 'participants': ['Nadia', 'Victor', 'P1 Marc (IT)'], 'discovery_range': None,
+                'discovery_expected': [], 'discovery_off_topic': []}
+    assert scoring.checks(_score(parsed, expected))['discovery_natural'] is False
+
+
+@pytest.mark.parametrize('question', [
+    'Who signs the order, and how does it work on your side?',
+    'Qui signe la commande, et comment ça se passe chez vous ?',
+    'How does it go when a truck is late?',
+    'Can you tell me how the board decides?',
+    'Could you walk me through a typical week?',
+    'So, what happens after the pilot?',             # a filler word, not a name
+    'Today, who answers the customers?',
+    'Demande-t-on un devis à chaque commande ?',      # « Demande » without a colon: no prefix
+])
+def test_a_natural_question_passes(question):
+    assert scoring.discovery_unnatural(_asked(question), ['Sarah', 'Victor', 'P1 Marc (IT)']) == []
+
+
+def test_discovery_natural_is_in_the_recap_and_applies_to_every_v3_plan():
+    assert 'discovery_natural' in dict(scoring.CHECK_LABELS)
+    assert scoring.checks(_score(_PLAN))['discovery_natural'] is True
+    from tests.ai_pipelines.test_prep_call_not_an_analysis import _V2_BRIEF
+    assert scoring.checks(_score(copy.deepcopy(_V2_BRIEF)))['discovery_natural'] is None
+
+
+def test_an_unnatural_question_is_cited_in_the_findings():
+    metrics = _score(_asked('Ask Marc: who runs the review?'))
+    [finding] = [f for f in metrics['findings_context'] if f['kind'] == 'question']
+    assert finding['path'] == 'discovery[0].question'
+
+
+# =============================================================================
+# R3b — meeting_prescribed: a moment (« after the board review ») is not a meeting
+# =============================================================================
+
+@pytest.mark.parametrize('line', [
+    'Book the next meeting with Sarah after the board review.',      # the real false positive
+    'Book the next meeting before the security review.',
+    'Caler le prochain rendez-vous après la revue du board.',
+    'Book the next meeting once the pilot review is done.',
+])
+def test_a_moment_named_by_an_event_is_not_a_prescribed_meeting(line):
+    assert scoring.meeting_prescribed(_plan(objective=_close(_schedule(line)))) == []
+
+
+@pytest.mark.parametrize('line, value', [
+    ('Book a demo after the board review.', 'demo'),                  # the type stays caught
+    ('After the board review, book a workshop with Tom.', 'workshop'),
+])
+def test_a_type_next_to_a_moment_stays_caught(line, value):
+    assert [f['value'] for f in scoring.meeting_prescribed(_plan(objective=_close(_schedule(line))))] == [value]

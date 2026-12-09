@@ -48,7 +48,8 @@ def _score(parsed, expected=_EXPECTED_PLAN, prompt='Nadia Marc IT', **kwargs):
 # R4 — the v3 measures (tests/ai_pipelines/test_game_plan_eval_v3_measures.py):
 # not applicable to this v2 answer.
 _V3_ONLY = ('success', 'hook', 'expectations', 'discovery_count', 'discovery_serves',
-            'discovery_relevance', 'close_meeting', 'meeting_prescribed', 'planned', 'arguments')
+            'discovery_relevance', 'close_meeting', 'meeting_prescribed', 'planned', 'arguments',
+            'discovery_natural')                                               # R3b
 
 
 def test_a_correct_plan_passes_every_check():

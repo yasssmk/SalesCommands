@@ -101,8 +101,12 @@ def test_the_checks_run_on_every_call_and_catch_the_planted_faults(dry_run):
             assert checks['discovery_relevance'] is False and checks['meeting_prescribed'] is False
             assert checks['discovery_count'] is True
         elif cell == ('agenda_planned', 'openai_prep_call_challenger'):
-            # R4 — the planned meeting (PA1) ignored: a new one scheduled.
+            # R4 — the planned meeting (PA1) ignored: a new one scheduled;
+            # R3b — a question with an « Ask: » prefix.
             assert checks['planned'] is False and checks['close_meeting'] is True
+            assert checks['discovery_natural'] is False
+            [finding] = metrics['discovery_unnatural']
+            assert finding['value'] == 'préfixe' and finding['excerpt'].startswith('Ask: ')
         elif cell == ('arguments_realistic', 'openai_prep_call_challenger'):
             # R4 — an ungrounded argument, an expectation of ours, a success
             # that rephrases its goal, a figure in the hook.
@@ -126,7 +130,8 @@ def test_the_checks_run_on_every_call_and_catch_the_planted_faults(dry_run):
         if metrics.get('answered') and record['output_kind'] == 'PLAN':
             # Non-vacuity: the v3 measures APPLY to every plan answered.
             for key in ('success', 'hook', 'expectations', 'discovery_count', 'discovery_serves',
-                        'close_meeting', 'meeting_prescribed', 'planned', 'arguments'):
+                        'close_meeting', 'meeting_prescribed', 'planned', 'arguments',
+                        'discovery_natural'):
                 assert checks[key] is not None, (record['variant'], key)
 
 
@@ -182,6 +187,8 @@ def test_the_report_cites_each_discovery_question_with_its_basis(dry_run):
     assert '(hors-sujet) — section `discovery[' in report            # quote_meeting challenger
     assert '(meeting prescrit) — section `objective.close.planned[0].line`' in report
     assert '(argument non ancré) — section `argumentation[0].arguments[' in report
+    assert '(question pas dite telle quelle) — section `discovery[0].question` — « Ask: ' in report   # R3b
+    assert 'découverte : questions dites telles quelles' in report                                  # R3b
     assert 'Attendu : PLAN' in report and 'découverte 10 à 12 questions' in report
     assert 'close : CONFIRM PA1' in report
 

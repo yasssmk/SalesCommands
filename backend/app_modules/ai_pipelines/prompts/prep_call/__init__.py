@@ -25,6 +25,12 @@ their refs PA1..PAn), outline_v3 with the strict schema
 PREP_CALL_GAME_PLAN_V3_SCHEMA (game_plan_v3.py). The AI message stays on
 system_v2_3 / context_v2 / message_v2. The v2 plan modules are kept to
 document (and read) the schema_version 2 snapshots.
+
+v3.1 (refonte v3, R3b) — the wording of the PLAN: system_v3_1 and
+outline_v3_1 (a success is the PROOF adding to its goal, a discovery
+question is said as is, an expectation is the client's, no plan repeats the
+close). system_v3 / outline_v3 are kept, unchanged; the context and the
+schema stay v3.
 """
 
 # G13g: the system v2.3 (v2 / v2.1 / v2.2 kept, unchanged); G13f: the outline v2.1.
@@ -40,7 +46,7 @@ from .outline_v2_1 import (
     PREP_CALL_OUTLINE_SCHEMA,
     build_outline_request,
 )
-from . import context_v3, outline_v3, system_v3
+from . import context_v3, outline_v3, outline_v3_1, system_v3, system_v3_1
 from .game_plan_v3 import PREP_CALL_GAME_PLAN_V3_SCHEMA
 
 
@@ -59,5 +65,7 @@ __all__ = [
     'PREP_CALL_GAME_PLAN_V3_SCHEMA',
     'context_v3',
     'outline_v3',
+    'outline_v3_1',
     'system_v3',
+    'system_v3_1',
 ]

@@ -225,3 +225,59 @@ def readability_rule_v3(max_words):
         f'{max_words} words, opening on an action verb (ask, confirm, get, show) — '
         'no paragraph.'
     )
+
+
+# =============================================================================
+# v3.1 (refonte v3, R3b — PO, after the real v3 matrix), read by
+# prompts/prep_call/system_v3_1.py. The wording of three sections (and the
+# optional fourth rule); the v3 texts above stay those of v3.
+# =============================================================================
+
+# A plan's success: the PROOF that its goal is reached, adding information.
+SUCCESS_RULE_V3_1 = (
+    'A SUCCESS IS THE PROOF, NOT THE GOAL AGAIN: each plan\'s success is the '
+    'concrete, observable proof that its goal is reached, and it ADDS '
+    'information to the goal — a written commitment, a date in a calendar, a '
+    'document received, a name given. It never reuses the goal\'s words. Goal '
+    '"Obtain Victor\'s acceptance of the quote" -> success "Victor confirms in '
+    'writing who signs the order"; goal "Get the board review date" -> success '
+    '"The board date is in Sarah\'s calendar, with its approval criteria".'
+)
+
+# A discovery question: said as is to the client.
+QUESTION_RULE_V3_1 = (
+    'A DISCOVERY QUESTION IS SAID AS IS: write each question exactly as the rep '
+    'says it to the client — a real, natural question ("Who signs the order, '
+    'and how does it work on your side?"). Never a prefix ("Ask:", "Ask Sarah:", '
+    '"Victor,"); never a form wording ("Tell me which...", "Confirm whether...", '
+    '"Name who...", "Describe..."). A wide-angle question stays open and '
+    'natural ("How does it go when...?").'
+)
+
+# An expectation: the client's, from their point of view.
+EXPECTATION_RULE_V3_1 = (
+    'AN EXPECTATION IS THEIRS: each expectation\'s point is what the CLIENT '
+    'wants to validate, written from their point of view ("They want to be '
+    'sure the quote covers all five clinics") — never an action on our side '
+    '("Review the quote...").'
+)
+
+# Optional (PO): the plans do not repeat the close.
+PLANS_NOT_CLOSE_RULE_V3_1 = (
+    'A PLAN IS NOT THE CLOSE: plans A / B / C are what this conversation must '
+    'obtain; confirming or booking the next meeting belongs to the close — no '
+    'plan repeats it.'
+)
+
+
+def readability_rule_v3_1(max_words):
+    """v3.1: the v3 readability rule, without forcing an action verb on a
+    discovery question (said as is to the client) nor on an expectation (the
+    client's point of view) — v3's « opening on an action verb (ask, confirm,
+    get, show) » invited « Ask: … », « Confirm whether … », « Review … »."""
+    return (
+        'READABLE AT A GLANCE: every item is ONE short line, at most '
+        f'{max_words} words — no paragraph. An action item opens on an action '
+        'verb (get, confirm, show); a discovery question is the question itself, '
+        'an expectation is the client\'s point of view.'
+    )

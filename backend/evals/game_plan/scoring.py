@@ -718,6 +718,12 @@ _BOOKING_BEFORE = re.compile(
     r'|organiser|programmer|fixer|pr[ée]voir|proposer)\b(?:\s+\S+){0,3}\s*$',
     re.IGNORECASE,
 )
+# R3b — a MOMENT named by an event (« after the board review ») is not a
+# meeting type: the typed noun right after « after / before / once… ».
+_MOMENT_BEFORE = re.compile(
+    r'\b(?:after|before|once|following|until|apr[èe]s|avant|d[èe]s|jusqu\'?[àa])\b(?:\s+\S+){0,3}\s*$',
+    re.IGNORECASE,
+)
 # The words a CONFIRM may use for a planned activity of that type.
 _TYPE_WORDS = {'DEMO': {'demo', 'demos', 'demonstration', 'demonstrations'}}
 
@@ -740,6 +746,8 @@ def _meeting_findings(text, path, allowed=frozenset(), booked_only=False):
                 continue
             if pattern is _TYPED_MEETING:
                 if _fold(match.group(0)) in allowed:
+                    continue
+                if _MOMENT_BEFORE.search(text[:match.start()]):          # R3b: a moment
                     continue
                 if booked_only and not _BOOKING_BEFORE.search(text[:match.start()]):
                     continue
@@ -893,6 +901,60 @@ def discovery_relevance(parsed, expected_infos, off_topic):
                               'path': f'discovery[{index}].{field}',
                               'excerpt': _excerpt(text, match.start(), match.end())})
     return {'missing': missing, 'off_topic': found, 'ok': not missing and not found}
+
+
+# --- discovery_natural (R3b) ---------------------------------------------------
+
+# QUESTION_RULE_V3_1: a question is said as is — no prefix, no first name in
+# front, no form wording.
+_ASK_PREFIX = re.compile(r'^\W*(?:ask|demander|demande[sz]?)\b[^:?]{0,40}:', re.IGNORECASE)
+_FORM_WORDING = re.compile(
+    r'^\W*(?:please\s+|merci\s+de\s+)?'
+    r'(tell\s+me|give\s+me|confirm|name|describe|list|specify|explain|share'
+    r'|dites-moi|pr[ée]cisez|indiquez|d[ée]crivez|nommez|confirmez|listez|expliquez)\b',
+    re.IGNORECASE,
+)
+_LABEL_TAG = re.compile(r'^P\d+\s+')
+_LABEL_DEPT = re.compile(r'\s*\(.*\)\s*$')
+
+
+def _first_names(labels):
+    """The first names of the participants' labels (« P1 Marc (IT) » → Marc)."""
+    names = set()
+    for label in labels or []:
+        name = _LABEL_DEPT.sub('', _LABEL_TAG.sub('', str(label or ''))).strip()
+        if name:
+            names.add(_fold(name))
+    return names
+
+
+def discovery_unnatural(parsed, names=None):
+    """[{'kind': 'question', 'value', 'path', 'excerpt'}] — a discovery question
+    not said as the rep says it (QUESTION_RULE_V3_1): an « Ask…: » prefix
+    ('préfixe'), a participant's first name in front ('prénom en tête'), a
+    form wording (« Tell me… », « Confirm… » → 'formulaire : <word>'). None on
+    a v2 answer."""
+    if not is_v3(parsed):
+        return None
+    first_names = _first_names(names)
+    found = []
+    for index, entry in enumerate(_v3_list(parsed, 'discovery')):
+        question = str((entry or {}).get('question') or '') if isinstance(entry, dict) else ''
+        value = None
+        if _ASK_PREFIX.search(question):
+            value = 'préfixe'
+        else:
+            head = re.match(r'^\W*([^\W\d_][\w-]*)\s*,', question)
+            if head and _fold(head.group(1)) in first_names:
+                value = 'prénom en tête'
+            else:
+                form = _FORM_WORDING.search(question)
+                if form:
+                    value = f"formulaire : {' '.join(form.group(1).split())}"
+        if value:
+            found.append({'kind': 'question', 'value': value, 'path': f'discovery[{index}].question',
+                          'excerpt': question})
+    return found
 
 
 # --- expectations_client_side ---------------------------------------------------
@@ -1071,6 +1133,7 @@ def score_call(*, parsed, prompt, user_prompt, expected, meta=None, error_type=N
             'expectations_ours': expectations_ours(parsed),
             'discovery_count': discovery_count(parsed, expected.get('discovery_range')),
             'discovery_serves': discovery_serves(parsed),
+            'discovery_unnatural': discovery_unnatural(parsed, expected['participants']),     # R3b
             'discovery_relevance': discovery_relevance(
                 parsed, expected.get('discovery_expected'), expected.get('discovery_off_topic')),
             'planned_activities_used': planned_activities_used(parsed, expected.get('close_expected')),
@@ -1080,6 +1143,7 @@ def score_call(*, parsed, prompt, user_prompt, expected, meta=None, error_type=N
             *(metrics['success_rephrased'] or []), *(metrics['hook_figures'] or []),
             *(metrics['expectations_ours'] or []), *(metrics['meeting_prescribed'] or []),
             *((metrics['discovery_relevance'] or {}).get('off_topic') or []),
+            *(metrics['discovery_unnatural'] or []),
             *((metrics['arguments_grounded'] or {}).get('ungrounded') or []),
         ]
     else:
@@ -1107,6 +1171,7 @@ CHECK_LABELS = (
     ('discovery_count', 'découverte : ≤ 12 et dans la fourchette du cas'),   # R4
     ('discovery_serves', 'découverte : serves + basis, NEXT_STEPS non majoritaire'),   # R4
     ('discovery_relevance', 'découverte : infos attendues, sans hors-sujet'),          # R4
+    ('discovery_natural', 'découverte : questions dites telles quelles'),          # R3b
     ('campaign', 'campaign_diagnostic au bon cas'),
     ('closing', 'closing sobre (accord, ni durée ni date hors pack)'),
     ('close_meeting', 'close : un CONFIRM ou un SCHEDULE'),                 # R4
@@ -1153,6 +1218,7 @@ def checks(metrics):
         'discovery_count': _none_or(metrics.get('discovery_count'), lambda v: v['ok']),
         'discovery_serves': _none_or(metrics.get('discovery_serves'), lambda v: v['ok']),
         'discovery_relevance': _none_or(metrics.get('discovery_relevance'), lambda v: v['ok']),
+        'discovery_natural': _none_or(metrics.get('discovery_unnatural'), lambda v: not v),   # R3b
         'close_meeting': metrics.get('close_has_meeting'),
         'meeting_prescribed': _none_or(metrics.get('meeting_prescribed'), lambda v: not v),
         'planned': _none_or(metrics.get('planned_activities_used'), lambda v: v['ok']),

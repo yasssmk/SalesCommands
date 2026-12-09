@@ -154,11 +154,11 @@ def test_a_valid_v3_answer_is_persisted_in_v3(authed_api_a, scene, provider, age
     assert resp.json()['data']['snapshot']['schema_version'] == PREP_CALL_SCHEMA_V3
 
 
-def test_the_run_records_the_v3_prompt_versions(authed_api_a, scene, provider, agenda):
+def test_the_run_records_the_v3_1_prompt_versions(authed_api_a, scene, provider, agenda):
     _post(authed_api_a, scene['meeting'])
 
     versions = _run(scene['meeting']).prompt_versions
-    assert versions['outline'] == 'v3' and versions['system'] == 'v3' and versions['context'] == 'v3'
+    assert versions['outline'] == 'v3.1' and versions['system'] == 'v3.1' and versions['context'] == 'v3'  # R3b
 
 
 def test_an_unknown_activity_ref_is_dropped_and_traced(authed_api_a, scene, provider, agenda):
