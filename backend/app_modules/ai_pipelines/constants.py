@@ -608,6 +608,10 @@ PREP_CALL_RHETORIC_LABELS = DEAL_HEALTH_RHETORIC_LABELS
 #   * close.planned: one entry per meeting to confirm or to schedule — the
 #     planned activities the pack carries at most.
 PREP_CALL_DISCOVERY_MAX = 12
+# R3c (PO): at a quote or closing meeting (an advanced step — need, budget
+# and decision maker validated), only the questions that unlock the
+# signature: usually 3 to 5 (said to the model, never enforced).
+PREP_CALL_DISCOVERY_SIGNATURE_RANGE = (3, 5)
 PREP_CALL_EXPECTATIONS_MAX = 5
 PREP_CALL_CLOSE_PLANNED_MAX = PREP_CALL_PLANNED_ACTIVITIES_MAX
 # What the rep brings back from the conversation: a piece of information, or

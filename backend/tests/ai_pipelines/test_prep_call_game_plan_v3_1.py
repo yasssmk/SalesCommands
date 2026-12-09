@@ -73,10 +73,11 @@ def _call(authed_api_a, scene, provider):
     return call
 
 
-def test_the_run_records_the_v3_1_prompt_versions(authed_api_a, scene, provider, agenda):
+def test_the_run_records_the_v3_2_prompt_versions(authed_api_a, scene, provider, agenda):
     _call(authed_api_a, scene, provider)
 
-    assert _run(scene['meeting']).prompt_versions == {'system': 'v3.1', 'context': 'v3', 'outline': 'v3.1'}
+    # R3c: the plan runs on v3.2, which keeps every v3.1 rule below.
+    assert _run(scene['meeting']).prompt_versions == {'system': 'v3.2', 'context': 'v3', 'outline': 'v3.2'}
 
 
 def test_the_system_v3_1_carries_the_wording_rules(authed_api_a, scene, provider, agenda):
@@ -109,7 +110,9 @@ def test_the_system_v3_1_keeps_every_v3_rule(authed_api_a, scene, provider, agen
     # The readability rule stays, without its forced action verb on a
     # question or an expectation (it invited « Ask: … », « Review … »).
     assert v3_readability not in system
-    assert rhetoric_guide.readability_rule_v3_1(PREP_CALL_LINE_MAX_WORDS) in system
+    # R3c: v3.1's readability rule itself replaced by v3.2's (the action
+    # verb back on the close's agreement), still without « ask ».
+    assert rhetoric_guide.readability_rule_v3_2(PREP_CALL_LINE_MAX_WORDS) in system
     assert f'at most {PREP_CALL_LINE_MAX_WORDS} words' in system
     assert 'opening on an action verb (ask, confirm, get, show)' not in system
 

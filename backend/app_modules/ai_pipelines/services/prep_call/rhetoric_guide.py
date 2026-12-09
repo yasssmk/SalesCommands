@@ -281,3 +281,43 @@ def readability_rule_v3_1(max_words):
         'verb (get, confirm, show); a discovery question is the question itself, '
         'an expectation is the client\'s point of view.'
     )
+
+
+# =============================================================================
+# v3.2 (refonte v3, R3c — PO, after the real v3.1 relaunch), read by
+# prompts/prep_call/system_v3_2.py. The v3.1 texts above stay those of v3.1.
+# =============================================================================
+
+# The close's agreement: what the rep must GET — v3.1's readability rule had
+# dropped its action verb (« Raj validates the business case… »: a statement).
+AGREEMENT_RULE_V3_2 = (
+    'THE AGREEMENT IS WHAT THE REP MUST GET: the close\'s agreement opens on an '
+    'action verb (get, obtain, confirm) — what the rep must OBTAIN ("Get Raj\'s '
+    'agreement on who validates the business case"), never a statement of fact '
+    '("Raj validates the business case...").'
+)
+
+
+def signature_discovery_rule_v3_2(low, high):
+    """v3.2: at a quote or closing meeting, only what unlocks the signature."""
+    return (
+        'AT A QUOTE OR CLOSING MEETING, ONLY WHAT UNLOCKS THE SIGNATURE: when the '
+        'step is advanced and the need, the budget and the decision maker are '
+        'already validated (a quote, a closing), keep only the discovery '
+        f'questions that unlock the signature — usually {low} to {high} (who signs and '
+        'how, when it starts, what could still block it). Never ask again what '
+        'is already validated.'
+    )
+
+
+def readability_rule_v3_2(max_words):
+    """v3.2: v3.1's rule, the action verb back on every action item — the
+    close's agreement included; ONLY a discovery question and an
+    expectation are exempt."""
+    return (
+        'READABLE AT A GLANCE: every item is ONE short line, at most '
+        f'{max_words} words — no paragraph. Every action item — the close\'s '
+        'agreement included — opens on an action verb (get, confirm, show). Only '
+        'a discovery question (the question itself, as said) and an expectation '
+        '(the client\'s point of view) do not.'
+    )

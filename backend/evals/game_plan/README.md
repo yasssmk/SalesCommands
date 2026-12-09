@@ -1,4 +1,4 @@
-# evals/game_plan — évaluation des modèles du Game Plan (Sprint 2 Game Plan, G13 ; refonte v3, R4 / R3b)
+# evals/game_plan — évaluation des modèles du Game Plan (Sprint 2 Game Plan, G13 ; refonte v3, R4 / R3b / R3c)
 
 Script de mesure, **pas du code produit** : rien dans `app_modules/` ne l'importe.
 
@@ -26,7 +26,7 @@ Les contrôles génériques sont **importés** de `evals/deal_health/scoring.py`
 
 Chaque appel fait ce que fait `POST prep-call/run/`. Il passe par :
 - le **vrai** `PrepInputPackAssembler` (pack v2) ;
-- le **vrai** `PrepCallPipeline` : pour un plan, les prompts **v3.1** (system et outline, R3b ; contexte v3) et le schéma du **Game Plan v3** (R3) ; pour un message, les prompts v2.3 / v2. Puis la validation serveur (refs des personnes et des activités prévues, noms de famille).
+- le **vrai** `PrepCallPipeline` : pour un plan, les prompts **v3.2** (system et outline, R3c, après v3.1 en R3b ; contexte v3) et le schéma du **Game Plan v3** (R3) ; pour un message, les prompts v2.3 / v2. Puis la validation serveur (refs des personnes et des activités prévues, noms de famille).
 
 Il tourne sur **11 cas fictifs** dont la vérité est écrite à l'avance (6 depuis G13, 5 ajoutés en R4). La matrice porte **sur les modèles seulement**, au format du pack v2 tel qu'il est (pas d'axe format) :
 
@@ -50,6 +50,11 @@ python evals/game_plan/run_game_plan_eval.py --models openai_prep_call --n 2
 ```bash
 # R3b — la relance ciblée (prompts v3.1) : gpt-5.6-terra seul, 5 cas, 2 appels par cas = 10 appels
 python evals/game_plan/run_game_plan_eval.py --models openai_prep_call --only arguments_realistic quote_meeting demo_end_of_cycle call_mid_cycle agenda_planned --n 2
+```
+
+```bash
+# R3c — la relance ciblée (prompts v3.2 : l'accord du close, la découverte d'un RDV de devis) : 3 cas, 2 appels par cas = 6 appels
+python evals/game_plan/run_game_plan_eval.py --models openai_prep_call --only quote_meeting call_mid_cycle arguments_realistic --n 2
 ```
 
 ```bash

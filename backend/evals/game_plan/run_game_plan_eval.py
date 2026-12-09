@@ -22,7 +22,7 @@ Real path, end to end:
     does); the prepared activity is checked eligible (G3) before any call;
   * each call runs what POST prep-call/run/ runs: the REAL
     PrepInputPackAssembler (pack v2, its planned activities) and
-    PrepCallPipeline(provider=...).run() — a plan: prompts v3.1 (R3b; context
+    PrepCallPipeline(provider=...).run() — a plan: prompts v3.2 (R3c; context
     v3) and the Game Plan v3 schema; a message: prompts v2.3 / v2 — the server-side
     validation, with the model / max_tokens / timeout / effort of the
     PROVIDER_CONFIG entry of the cell;

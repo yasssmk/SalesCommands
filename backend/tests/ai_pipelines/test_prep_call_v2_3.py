@@ -82,13 +82,13 @@ def test_the_plan_reasons_with_the_frame_and_keeps_the_v2_2_rules(
     # every v2.2 rule kept, except the next-step and readability rules,
     # replaced by the close of B2 and v3's one-line rule.
     replaced = {guide.NEXT_STEP_RULE: guide.CLOSE_RULE_V3,
-                guide.readability_rule(PREP_CALL_LINE_MAX_WORDS): guide.readability_rule_v3_1(PREP_CALL_LINE_MAX_WORDS)}  # v3.1 (R3b)
+                guide.readability_rule(PREP_CALL_LINE_MAX_WORDS): guide.readability_rule_v3_2(PREP_CALL_LINE_MAX_WORDS)}  # v3.2 (R3c)
     for rule in system_v2_2._PLAN_RULES:
         assert replaced.get(rule, rule) in system
     assert guide.NEXT_STEP_RULE not in system
     assert system_v2_1.SLOT_RULE in system
     assert call['extra']['response_schema'] == PREP_CALL_GAME_PLAN_V3_SCHEMA
-    assert run.prompt_versions == {'system': 'v3.1', 'context': 'v3', 'outline': 'v3.1'}
+    assert run.prompt_versions == {'system': 'v3.2', 'context': 'v3', 'outline': 'v3.2'}
 
 
 def test_the_message_reasons_with_the_same_frame(authed_api_a, account, user_a, patch_active_provider):

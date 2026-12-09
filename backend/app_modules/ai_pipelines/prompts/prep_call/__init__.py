@@ -31,6 +31,12 @@ outline_v3_1 (a success is the PROOF adding to its goal, a discovery
 question is said as is, an expectation is the client's, no plan repeats the
 close). system_v3 / outline_v3 are kept, unchanged; the context and the
 schema stay v3.
+
+v3.2 (refonte v3, R3c) — system_v3_2 and outline_v3_2: the close's
+agreement is what the rep must GET (the action verb back on it; only a
+discovery question and an expectation are exempt), and at a quote or
+closing meeting the discovery keeps only what unlocks the signature
+(usually 3 to 5). system_v3_1 / outline_v3_1 are kept, unchanged.
 """
 
 # G13g: the system v2.3 (v2 / v2.1 / v2.2 kept, unchanged); G13f: the outline v2.1.
@@ -46,7 +52,7 @@ from .outline_v2_1 import (
     PREP_CALL_OUTLINE_SCHEMA,
     build_outline_request,
 )
-from . import context_v3, outline_v3, outline_v3_1, system_v3, system_v3_1
+from . import context_v3, outline_v3, outline_v3_1, outline_v3_2, system_v3, system_v3_1, system_v3_2
 from .game_plan_v3 import PREP_CALL_GAME_PLAN_V3_SCHEMA
 
 
@@ -66,6 +72,8 @@ __all__ = [
     'context_v3',
     'outline_v3',
     'outline_v3_1',
+    'outline_v3_2',
     'system_v3',
     'system_v3_1',
+    'system_v3_2',
 ]

@@ -6,7 +6,7 @@ pack v2 (G7 / G8).
 
 Single stage: one LLM call with the strict schema of the output kind — a
 PLAN: PREP_CALL_GAME_PLAN_V3_SCHEMA (refonte v3, R3; its prompts the system
-and outline v3.1 since R3b, the context v3); a MESSAGE:
+and outline v3.2 since R3c, the context v3); a MESSAGE:
 PREP_CALL_MESSAGE_SCHEMA — one server-side validation
 (services/prep_call/plan_validator.py — refs resolved against the
 activity's roster, the close's planned activities against the pack's, no
@@ -57,9 +57,9 @@ from ..prompts.prep_call import (
     build_context_layer,
     CONTEXT_VERSION,
     context_v3,
-    outline_v3_1,
+    outline_v3_2,
     PREP_CALL_GAME_PLAN_V3_SCHEMA,
-    system_v3_1,
+    system_v3_2,
 )
 from ..providers import (
     get_provider,
@@ -150,17 +150,17 @@ def _validate_message_output(parsed, *, activity, input_pack, people, last_names
 # layers, its strict response schema, its prompt versions, its server-side
 # validation and the schema_version of its snapshot.
 _OUTPUTS = {
-    # Refonte v3, R3 — the Game Plan v3; R3b — its wording v3.1 (the system
-    # and the outline; the context and the schema stay v3).
+    # Refonte v3, R3 — the Game Plan v3; R3b — its wording v3.1, R3c — v3.2
+    # (the system and the outline; the context and the schema stay v3).
     PrepCallOutputKind.PLAN: {
-        'system': system_v3_1.SYSTEM_PROMPT,
+        'system': system_v3_2.SYSTEM_PROMPT,
         'context': context_v3.build_context_layer,
-        'request': outline_v3_1.build_outline_request,
+        'request': outline_v3_2.build_outline_request,
         'schema': PREP_CALL_GAME_PLAN_V3_SCHEMA,
         'versions': {
-            'system':  system_v3_1.SYSTEM_PROMPT_VERSION,
+            'system':  system_v3_2.SYSTEM_PROMPT_VERSION,
             'context': context_v3.CONTEXT_VERSION,
-            'outline': outline_v3_1.OUTLINE_PROMPT_VERSION,
+            'outline': outline_v3_2.OUTLINE_PROMPT_VERSION,
         },
         'validate': _validate_plan_output,
         'schema_version': PREP_CALL_SCHEMA_V3,

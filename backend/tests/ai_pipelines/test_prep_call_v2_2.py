@@ -69,12 +69,12 @@ def test_the_plan_keeps_the_v2_2_rules_in_v3(
     assert rhetoric_guide.NEXT_STEP_RULE not in system
     assert rhetoric_guide.CLOSE_RULE_V3 in system
     assert rhetoric_guide.OPENING_TIME_RULE in system
-    assert rhetoric_guide.readability_rule_v3_1(PREP_CALL_LINE_MAX_WORDS) in system  # R3b
+    assert rhetoric_guide.readability_rule_v3_2(PREP_CALL_LINE_MAX_WORDS) in system  # R3c
     assert f'at most {PREP_CALL_LINE_MAX_WORDS} words' in call['user']
     assert 'two date options' not in system and 'two date options' not in call['user']
     assert system_v2_1.SLOT_RULE in system                            # v2.1's rule kept
     assert call['extra']['response_schema'] == game_plan_v3.PREP_CALL_GAME_PLAN_V3_SCHEMA
-    assert run.prompt_versions == {'system': 'v3.1', 'context': 'v3', 'outline': 'v3.1'}
+    assert run.prompt_versions == {'system': 'v3.2', 'context': 'v3', 'outline': 'v3.2'}
 
 
 def test_the_message_proposes_a_next_exchange_and_is_not_bound_by_the_plan_lines(
